@@ -1,0 +1,134 @@
+package main
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/yuxino/Viva/next/internal/library"
+)
+
+func (t *tab) modified() bool { return t.formatDraft != nil || t.st.Buffer.Modified() }
+func (t *tab) draft() library.Document {
+	if t.formatDraft != nil {
+		return t.doc.WithFormat(*t.formatDraft)
+	}
+	return t.doc
+}
+func (a *session) recoveryRoot() string { return filepath.Join(a.base, "Recovered") }
+
+// System shutdown cannot be delayed for an async dialog. Never write into the workspace.
+func (a *session) rescue() error {
+	if !slices.ContainsFunc(a.tabs, func(t *tab) bool { return t.dirty() }) {
+		return nil
+	}
+	base, err := os.OpenRoot(a.base)
+	if err != nil {
+		return err
+	}
+	defer base.Close()
+	if err := base.Mkdir("Recovered", 0700); err != nil && !os.IsExist(err) {
+		return err
+	}
+	info, err := base.Lstat("Recovered")
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("recovery path is not a directory")
+	}
+	root, err := base.OpenRoot("Recovered")
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	id := time.Now().Format("20060102-150405-") + rand.Text()
+	if err = root.Mkdir(id, 0700); err != nil {
+		return err
+	}
+	dir, err := root.OpenRoot(id)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	var failures []error
+	for i, t := range a.tabs {
+		if !t.dirty() {
+			continue
+		}
+		name := fmt.Sprintf("%03d-%s", i+1, filepath.Base(t.doc.Path))
+		if len(name) > 220 {
+			name = fmt.Sprintf("%03d-recovered.md", i+1)
+		}
+		tmp := fmt.Sprintf(".writing-%03d", i)
+		f, err := dir.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		_, err = f.WriteString(t.draft().EncodedText(t.st.Buffer.String()))
+		if err == nil {
+			err = f.Sync()
+		}
+		if e := f.Close(); err == nil {
+			err = e
+		}
+		if err == nil {
+			err = dir.Rename(tmp, name)
+		}
+		if err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
+}
+func (a *session) quitNext() {
+	if a.closed {
+		return
+	}
+	a.quitting = false
+	if a.busy || a.importing {
+		a.say(a.t("Try again when the current operation finishes.", "当前操作完成后再退出。"))
+		return
+	}
+	for _, t := range a.tabs {
+		if t.saving || t.st.Composing() {
+			a.say(a.t("Finish typing or saving before quitting.", "请先完成输入或保存。"))
+			return
+		}
+	}
+	for _, t := range a.tabs {
+		if !t.dirty() {
+			continue
+		}
+		a.activate(t)
+		if t.pending != nil || t.missing {
+			if t.pending != nil {
+				a.reviewDisk(t)
+			}
+			a.say(a.t("Keep a copy or close the tab before quitting.", "退出前请保留副本或关闭这个标签。"))
+			return
+		}
+		a.quitting = true
+		version := t.st.Buffer.Version()
+		a.ask(a.t("Save before quitting?", "退出前保存？"), t.doc.Path, []string{a.t("Cancel", "取消"), a.t("Save", "保存"), a.t("Discard", "放弃更改")}, func(i int) {
+			a.quitting = false
+			if !a.touch(t) || t.st.Buffer.Version() != version || t.st.Composing() || t.saving {
+				return
+			}
+			if i == 1 {
+				a.save(t, a.quitNext)
+			} else if i == 2 {
+				a.remove(t)
+				a.quitNext()
+			}
+		})
+		return
+	}
+	mygo.App.Quit()
+}
