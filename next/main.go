@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/yuxino/Viva/next/internal/library"
 	"github.com/yuxino/Viva/next/internal/migrate"
 )
@@ -198,44 +199,48 @@ func (a *session) rename() {
 }
 
 type naming struct {
-	op   string
-	tab  *tab
-	name *ui.Signal[string]
-	lib  *library.Library
+	op       string
+	tab      *tab
+	name     *ui.Signal[string]
+	lib      *library.Library
+	source   library.Document
+	snapshot editor.Snapshot
 }
 
 func (a *session) nameDialog(op, name string, t *tab) {
-	if a.busy || a.lib == nil {
+	if a.busy || a.lib == nil || a.naming.Peek() != nil {
 		return
 	}
-	a.naming.Set(&naming{op, t, ui.NewSignal(name), a.lib})
+	n := &naming{op: op, tab: t, name: ui.NewSignal(name), lib: a.lib}
+	// A disk write can match the draft and a later write can reload it
+	// while the user is naming the copy. Pin both text and format now.
+	if op == "copy" {
+		n.source, n.snapshot = t.draft(), t.st.Buffer.Snapshot()
+	}
+	a.naming.Set(n)
 }
 func (a *session) named(n *naming) {
 	p := strings.TrimSpace(n.name.Peek())
-	if p == "" || a.busy || n.lib != a.lib {
+	if p == "" || a.busy || n.lib != a.lib || a.naming.Peek() != n {
 		return
 	}
-	a.naming.Set(nil)
 	lib, t := a.lib, n.tab
 	if a.byPath(p) != nil {
 		a.failure(os.ErrExist)
 		return
 	}
 	d := library.Document{Path: p}
-	var version uint64
 	if t != nil {
 		if !a.touch(t) || t.saving || t.st.Composing() {
 			return
 		}
 		if n.op == "rename" {
 			d = t.doc
-		} else {
-			d = t.draft().CopyAs(p, t.st.Buffer.String())
 		}
-		version = t.st.Buffer.Version()
 		t.saving = true
 		t.seq++
 	}
+	a.naming.Set(nil)
 	a.busy = true
 	a.bump()
 	go func() {
@@ -245,6 +250,8 @@ func (a *session) named(n *naming) {
 			err = lib.CreateFolder(p)
 		case "rename":
 			d, err = lib.Rename(d, p)
+		case "copy":
+			d, err = lib.Save(n.source.CopyAs(p, n.snapshot.String()))
 		default:
 			d, err = lib.Save(d)
 		}
@@ -256,10 +263,16 @@ func (a *session) named(n *naming) {
 			}
 			a.bump()
 			if err != nil {
+				if n.op == "copy" {
+					// A retry must keep the same snapshot, even after a reload.
+					a.naming.Set(n)
+					if errors.Is(err, os.ErrExist) {
+						err = os.ErrExist
+					}
+				}
 				a.failure(err)
 				return
 			}
-			a.rescan()
 			switch n.op {
 			case "folder":
 				a.say(a.t("Folder created", "已新建文件夹"))
@@ -270,11 +283,13 @@ func (a *session) named(n *naming) {
 				a.activate(t)
 				a.checkDisk(t)
 			default:
-				if t != nil && t.st.Buffer.Version() == version && !t.st.Composing() && t.missing {
-					a.remove(t)
-				} else if t != nil && t.st.Buffer.Version() == version && !t.st.Composing() && t.pending != nil {
-					a.reload(t, *t.pending)
-					a.checkDisk(t)
+				if t != nil && !t.st.Composing() && t.st.Buffer.Version() == n.snapshot.Version() && t.draft() == n.source {
+					if t.missing {
+						a.remove(t)
+					} else if t.pending != nil {
+						a.reload(t, *t.pending)
+						a.checkDisk(t)
+					}
 				}
 				a.showDocument(d, 0)
 				a.say(a.t("Saved", "已保存"))
@@ -282,6 +297,7 @@ func (a *session) named(n *naming) {
 			if d.HistoryWarning {
 				a.say(a.t("Saved without history", "已保存，但未能写入历史"))
 			}
+			a.rescan()
 		})
 	}()
 }
