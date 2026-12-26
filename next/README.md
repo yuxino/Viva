@@ -25,6 +25,8 @@ For a local Mac bundle run `bash packaging/mac.sh "$PWD/out"` with a new output 
 
 The macOS and Windows workflow builds the preview separately. The stable release workflow continues to package the existing app. Test real IME candidate windows, window focus, installer upgrades, renderer behavior and rollback on target hardware before considering a stable change. The synthetic benchmarks cover a 4.5 MiB document and 10,000 small files. Layout measurements use a MyGo test surface and exclude disk reads, platform startup and GPU presentation.
 
+On macOS, replacing a note preserves Finder tags, FinderInfo and Finder comments when supported. An independent copy does not inherit them. Other extended attributes, access control lists and simultaneous saves from independent applications are outside this preview’s guarantees.
+
 Settings and session restore are limited to one window. The preview has no production updater, background-image display, direct Windows LevelDB import or complete parity with existing file management. Recovery writes private copies on a system end-session callback, with no guarantee for power loss or process termination.
 
 ## 中文
@@ -32,5 +34,7 @@ Settings and session restore are limited to one window. The preview has no produ
 这是独立的 MyGo 预览版。原版安装器、更新通道与设置保持不变。两版打开同一个文件时，保存会改动磁盘上的正文。第一次试用请复制一份文件夹。需要旧配置时先阅读[迁移说明](internal/migrate/README.md)。
 
 在测试文件夹里试写，按 Cmd/Ctrl + 1 至 4 切换视图。保存后在另一款编辑器修改同一文件，回到 Viva 查看刷新前版本。接着保留一段未存草稿，再在外部改同一行。点「审阅差异 → 保留两份」，分别核对两份正文。恢复历史只会先得到草稿。格式更改可以单独撤销。
+
+在支持的 macOS 卷上，保存会保留 Finder 标签、FinderInfo 和 Finder 注释。独立副本不会继承。其他扩展属性、访问控制列表和多个程序在同一瞬间写入的情况仍有风险。
 
 当前为单窗口，超过 1 MiB 的文件使用源码模式。暂不提供正式更新、自定义背景显示、Windows LevelDB 直接导入及全部旧版文件管理操作。Mac 本地临时签名未经 Apple 公证。真实输入法、目标设备和升级回退仍需单独验收。

@@ -647,10 +647,18 @@ func (a *session) reconcile(t *tab, d library.Document) {
 		a.comparison.Set(nil)
 	}
 	if d.Text == t.doc.Text {
-		t.doc = d
-		t.pending = nil
-		a.bump()
-		return
+		// A history restore may be a BOM or line-ending edit alone. Merge
+		// identical changes, but keep the original revision if both sides
+		// chose different formats so Save must go through review.
+		if t.formatDraft != nil && t.draft().SameFormat(d) {
+			t.formatDraft = nil
+		}
+		if t.formatDraft == nil || t.doc.SameFormat(d) {
+			t.doc = d
+			t.pending = nil
+			a.bump()
+			return
+		}
 	}
 	if wasMissing || t.pending != nil || t.modified() {
 		if d.Text == t.st.Buffer.String() && (t.formatDraft == nil || t.draft().SameFormat(d)) {

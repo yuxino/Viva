@@ -498,7 +498,7 @@ func (l *Library) Save(doc Document) (Document, error) {
 		return l.document(doc.Path, raw, before), nil
 	}
 	name := path.Base(doc.Path)
-	err = writeAtomic(dir, name, raw, mode, create, func() error {
+	err = writeAtomicWithSource(dir, name, raw, mode, create, before, func() error {
 		if err := l.checkParent(dir, doc.Path); err != nil {
 			return err
 		}
@@ -537,6 +537,10 @@ func (l *Library) Save(doc Document) (Document, error) {
 // A create-only commit cannot overwrite a file another application created
 // after the picker closed. A replace commit is guarded by the revision check.
 func writeAtomic(dir *os.Root, name, raw string, mode fs.FileMode, create bool, check func() error) error {
+	return writeAtomicWithSource(dir, name, raw, mode, create, nil, check)
+}
+
+func writeAtomicWithSource(dir *os.Root, name, raw string, mode fs.FileMode, create bool, before fs.FileInfo, check func() error) error {
 	temp := ".viva-" + rand.Text() + ".tmp"
 	f, err := dir.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -554,6 +558,9 @@ func writeAtomic(dir *os.Root, name, raw string, mode fs.FileMode, create bool, 
 	}()
 	if _, err = f.WriteString(raw); err == nil && mode != 0600 {
 		err = f.Chmod(mode)
+	}
+	if err == nil && before != nil && !create {
+		err = preserveFinderMetadata(dir, name, before, f)
 	}
 	if err == nil {
 		err = f.Sync()

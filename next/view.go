@@ -344,7 +344,54 @@ func (a *session) showReview(r *review) {
 		ui.Button(a.t("Back", "返回")).Style(quiet).OnClick(func() { a.comparison.Set(nil) })
 		ui.Button(confirm).Style(quiet, on).OnClick(func() { a.applyReview(r) })
 	})
+	draft := r.tab.draft()
+	if !draft.SameFormat(r.other) {
+		if detail := a.formatDiff(r.other.EncodedText(r.other.Text), draft.EncodedText(r.tab.st.Buffer.String())); detail != "" {
+			ui.Text(detail).Style(small, s.Padding(6, 16), s.Background(shelf), s.Width(s.Fill))
+		}
+	}
 	editor.DiffView(r.view).Style(fill)
+}
+
+// The diff viewer only sees normalized text. Show the first differing
+// separator even when both files use a mixture of line endings.
+func (a *session) formatDiff(left, right string) string {
+	var details []string
+	encoding := func(raw string) string {
+		if strings.HasPrefix(raw, "\ufeff") {
+			return "UTF-8 BOM"
+		}
+		return "UTF-8"
+	}
+	if l, r := encoding(left), encoding(right); l != r {
+		details = append(details, l+"  /  "+r)
+	}
+	ending := func(raw string) (string, string) {
+		i := strings.IndexAny(raw, "\r\n")
+		if i < 0 {
+			return "", ""
+		}
+		if raw[i] == '\n' {
+			return "LF", raw[i+1:]
+		}
+		if strings.HasPrefix(raw[i:], "\r\n") {
+			return "CRLF", raw[i+2:]
+		}
+		return "CR", raw[i+1:]
+	}
+	for n := 1; ; n++ {
+		var l, r string
+		l, left = ending(left)
+		r, right = ending(right)
+		if l == "" || r == "" {
+			break
+		}
+		if l != r {
+			details = append(details, fmt.Sprintf(a.t("Line %d   %s  /  %s", "第 %d 行   %s  /  %s"), n, l, r))
+			break
+		}
+	}
+	return strings.Join(details, "   ·   ")
 }
 func (a *session) language() {
 	if strings.HasPrefix(a.locale.Peek(), "zh") {

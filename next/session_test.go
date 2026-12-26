@@ -150,6 +150,59 @@ func TestSessionRestoreFormatOnly(t *testing.T) {
 	requireBytes(t, file, old)
 }
 
+func TestSessionReviewFormatConflict(t *testing.T) {
+	const old = "\ufeffalpha\r\n"
+	const base = "alpha\n"
+	const external = "alpha\r"
+	a, tt := openEditor(t, base)
+	tab := a.current()
+	path := filepath.Join(a.root, tab.doc.Path)
+	history := replaceOnDisk(t, a, "Earlier.md", old)
+	a.compare(tab, history, true)
+	tt.Frame()
+	if err := tt.Click("Restore as draft"); err != nil {
+		t.Fatal(err)
+	}
+	disk := replaceOnDisk(t, a, tab.doc.Path, external)
+	a.reconcile(tab, disk)
+	if tab.pending == nil || tab.pending.Revision != disk.Revision || tab.doc.Revision == disk.Revision {
+		t.Fatal("competing changes to the file format must not advance the saved revision")
+	}
+	a.save(tab, nil)
+	tt.Frame()
+	if !tt.HasText("UTF-8  /  UTF-8 BOM") || !tt.HasText("Line 1   CR  /  CRLF") {
+		t.Fatalf("format changes missing from review: %q", tt.Texts())
+	}
+	requireBytes(t, path, external)
+	if err := tt.Click("Revert file format"); err != nil {
+		t.Fatal(err)
+	}
+	if tab.doc.Revision != disk.Revision || a.comparison.Peek() != nil || a.unsafe() {
+		t.Fatal("reverting only the format must accept the on-disk representation")
+	}
+	requireBytes(t, path, external)
+}
+
+func TestSessionExternalFormatConvergence(t *testing.T) {
+	const old = "\ufeffalpha\r\n"
+	for _, draft := range []string{"alpha\n", "local edit\n"} {
+		t.Run(strings.TrimSpace(draft), func(t *testing.T) {
+			a, d := editorFixture(t, "alpha\n")
+			a.showDocument(d, 0)
+			tab := a.current()
+			history := replaceOnDisk(t, a, "Earlier.md", old)
+			a.compare(tab, history, true)
+			a.applyReview(a.comparison.Peek())
+			tab.st.Buffer.Set(draft)
+			disk := replaceOnDisk(t, a, d.Path, old)
+			a.reconcile(tab, disk)
+			if tab.formatDraft != nil || tab.pending != nil || tab.doc != disk || tab.st.Buffer.String() != draft || tab.modified() != (draft != d.Text) {
+				t.Fatal("accepting an identical format must leave only unsaved text changes")
+			}
+		})
+	}
+}
+
 func onlyEntry(t *testing.T, dir string) string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

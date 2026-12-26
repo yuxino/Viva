@@ -378,8 +378,14 @@ func (a *session) status(t *tab) {
 		})
 		ui.Show(func() bool { a.changed.Get(); return t.formatDraft != nil }, func() {
 			ui.Button(a.t("Revert file format", "撤销格式更改")).Style(quiet, s.TextColor(accent)).OnClick(func() {
-				if !t.saving {
+				if !t.saving && !t.st.Composing() {
 					t.formatDraft = nil
+					a.comparison.Set(nil)
+					if t.pending != nil && t.pending.Text == t.doc.Text {
+						t.doc = *t.pending
+						t.pending = nil
+						a.say(a.t("Using the file format on disk", "已采用磁盘上的文件格式"))
+					}
 					a.bump()
 				}
 			})
