@@ -1,16 +1,10 @@
-<p align="center">
-  <img src="public/art/viva-character-logo-round.webp" width="136" height="136" alt="Viva 少女 Logo">
-</p>
-
-<h1 align="center">Viva</h1>
-
-<p align="center"><a href="https://viva.yuxino.cn">官网</a></p>
-
-<p align="center">在 macOS 和 Windows 上编辑本地文件的 Markdown 编辑器。</p>
-
-<p align="center">
-  <a href="README.md">English</a> · 简体中文
-</p>
+<div align="center">
+  <img src="docs/brand/product-icon.png" width="96" height="96" alt="Viva">
+  <h1>Viva</h1>
+  <p>在 macOS 和 Windows 上写 Markdown，随时预览，文件保存在本机。</p>
+  <p><a href="https://viva.yuxino.cn/">官网</a> · <a href="https://github.com/yuxino/Viva/releases/latest">下载</a> · <a href="https://viva.yuxino.cn/#studio">在线试写</a></p>
+  <p><a href="README.md">English</a> · <strong>简体中文</strong></p>
+</div>
 
 用 Viva 打开存放 Markdown 文件的文件夹，就能写笔记、修改草稿和搜索文档。
 点开段落可以原地编辑源码，也可以并排查看源码和预览。文件以普通 Markdown
