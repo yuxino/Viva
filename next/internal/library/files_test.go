@@ -56,7 +56,12 @@ func TestTextRoundTrip(t *testing.T) {
 			name := "你好 world.markdown"
 			file := filepath.Join(root, name)
 			write(t, file, tc.raw)
-			before, err := os.Stat(file)
+			// Windows may defer loading the file ID from a path-based Stat
+			// until SameFile. Capture it from the open handle before replacement.
+			original, err := os.Open(file)
+			check(t, err)
+			before, err := original.Stat()
+			check(t, original.Close())
 			check(t, err)
 			doc, err := lib.Read(name)
 			check(t, err)
@@ -76,8 +81,11 @@ func TestTextRoundTrip(t *testing.T) {
 			}
 			after, err := os.Stat(file)
 			check(t, err)
-			if os.SameFile(before, after) || before.Mode() != after.Mode() {
-				t.Fatal("replace must be atomic and retain mode")
+			if os.SameFile(before, after) {
+				t.Fatal("save modified the original file in place")
+			}
+			if before.Mode() != after.Mode() {
+				t.Fatalf("mode changed from %v to %v", before.Mode(), after.Mode())
 			}
 			reopened, err := lib.Read(name)
 			check(t, err)
