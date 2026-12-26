@@ -405,6 +405,14 @@ func (a *session) language() {
 func (a *session) toggleFocus() { a.focus.Set(!a.focus.Peek()) }
 func (a *session) quickOpen()   { a.palette.Open.Set(true) }
 func (a *session) dialogs() {
+	// A backdrop click or Escape must not discard a copy that may no
+	// longer exist in the source tab. Keep the field and its selection.
+	ui.Watch(a.naming.Get, func(current, previous *naming) {
+		if current == nil && previous != nil && a.pendingCopy == previous && !a.busy {
+			a.naming.Set(previous)
+			a.copyBlocked()
+		}
+	})
 	ui.DialogFor(a.naming, func(n *naming, panel ui.Element) {
 		label := map[string]string{"new": a.t("New note", "新建文档"), "copy": a.t("Save a copy", "另存副本"), "folder": a.t("New folder", "新建文件夹"), "rename": a.t("Rename or move", "重命名或移动")}[n.op]
 		panel.Label(label).Style(s.Width(420), s.Padding(24), s.Gap(14))
@@ -413,8 +421,12 @@ func (a *session) dialogs() {
 		field := ui.TextInput(n.name).OnSubmit(func() { a.named(n) })
 		field.Label(a.t("File name", "文件名")).Focus()
 		field.SetTextSelection(0, len(n.name.Peek()))
+		cancel := a.t("Cancel", "取消")
+		if n.op == "copy" {
+			cancel = a.t("Discard copy", "放弃副本")
+		}
 		ui.Row().Style(row, s.Justify(s.End)).Children(func() {
-			ui.Button(a.t("Cancel", "取消")).OnClick(func() { a.naming.Set(nil) })
+			ui.Button(cancel).OnClick(func() { a.cancelName(n) })
 			ui.Button(label).Style(on).OnClick(func() { a.named(n) })
 		})
 	})

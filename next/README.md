@@ -17,7 +17,7 @@ For a local Mac bundle run `bash packaging/mac.sh "$PWD/out"` with a new output 
 
 1. Open a test folder. Pick a note or use Cmd/Ctrl+N. Cmd/Ctrl+P searches filenames, Shift+Cmd/Ctrl+F searches the folder, and Shift+Cmd/Ctrl+L opens the outline.
 2. Use Cmd/Ctrl+1 through 4 to switch among writing, source, split and reading modes. They share one text buffer. Active lines keep their Markdown. For documents over 1 MiB the editor uses source mode. Inline decorations stop above 512 KiB or 5,000 lines.
-3. Save with Cmd/Ctrl+S. Edit the file from another program. A clean buffer reloads. Compare the previous text with **Before reload**. Now type without saving and change the same file outside Viva. Use **Review changes → Keep both** and supply an unused relative path. Verify each file separately.
+3. Save with Cmd/Ctrl+S. Edit the file from another program. A clean buffer reloads. Compare the previous text with **Before reload**. Now type without saving and change the same file outside Viva. Use **Review changes → Keep both** and supply an unused relative path. The copy retains the reviewed draft even if the original reloads again. Save it or choose **Discard copy** before quitting or changing folders. Verify each file separately.
 4. Use Shift+Cmd/Ctrl+H and choose a saved version. Restoring it changes the draft. Save to change the file. Undo reverses text edits. If a restore also changed BOM or line endings, **Revert file format** reverses that choice independently.
 5. See [backup migration](internal/migrate/README.md) before attempting to import. Preview uses distinct settings and history. The selected workspace itself is shared with other editors. A profile switch does not revert saved files.
 

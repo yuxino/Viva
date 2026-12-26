@@ -24,7 +24,7 @@ func (a *session) recoveryRoot() string { return filepath.Join(a.base, "Recovere
 
 // System shutdown cannot be delayed for an async dialog. Never write into the workspace.
 func (a *session) rescue() error {
-	if !slices.ContainsFunc(a.tabs, func(t *tab) bool { return t.dirty() }) {
+	if a.pendingCopy == nil && !slices.ContainsFunc(a.tabs, func(t *tab) bool { return t.dirty() }) {
 		return nil
 	}
 	base, err := os.OpenRoot(a.base)
@@ -57,11 +57,8 @@ func (a *session) rescue() error {
 	}
 	defer dir.Close()
 	var failures []error
-	for i, t := range a.tabs {
-		if !t.dirty() {
-			continue
-		}
-		name := fmt.Sprintf("%03d-%s", i+1, filepath.Base(t.doc.Path))
+	write := func(i int, path, contents string) bool {
+		name := fmt.Sprintf("%03d-%s", i+1, filepath.Base(path))
 		if len(name) > 220 {
 			name = fmt.Sprintf("%03d-recovered.md", i+1)
 		}
@@ -69,9 +66,9 @@ func (a *session) rescue() error {
 		f, err := dir.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			failures = append(failures, err)
-			continue
+			return false
 		}
-		_, err = f.WriteString(t.draft().EncodedText(t.st.Buffer.String()))
+		_, err = f.WriteString(contents)
 		if err == nil {
 			err = f.Sync()
 		}
@@ -84,6 +81,20 @@ func (a *session) rescue() error {
 		if err != nil {
 			failures = append(failures, err)
 		}
+		return err == nil
+	}
+	n := a.pendingCopy
+	for i, t := range a.tabs {
+		if !t.dirty() {
+			continue
+		}
+		saved := write(i, t.doc.Path, t.draft().EncodedText(t.st.Buffer.String()))
+		if saved && n != nil && t == n.tab && t.st.Buffer.Version() == n.snapshot.Version() && t.draft() == n.source {
+			n = nil // The same draft is already covered by the tab.
+		}
+	}
+	if n != nil {
+		write(len(a.tabs), "copy-"+filepath.Base(n.source.Path), n.source.EncodedText(n.snapshot.String()))
 	}
 	return errors.Join(failures...)
 }
@@ -92,6 +103,9 @@ func (a *session) quitNext() {
 		return
 	}
 	a.quitting = false
+	if a.copyBlocked() {
+		return
+	}
 	if a.busy || a.importing {
 		a.say(a.t("Try again when the current operation finishes.", "当前操作完成后再退出。"))
 		return

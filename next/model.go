@@ -51,6 +51,7 @@ type item struct {
 }
 type session struct {
 	naming                                      *ui.Signal[*naming]
+	pendingCopy                                 *naming
 	profilesOpen, settings                      *ui.Signal[bool]
 	profilesList                                []string
 	root, home, base, defaultLocale             string
@@ -135,7 +136,7 @@ func (t *tab) dirty() bool {
 	return t.missing || t.pending != nil || t.modified() || t.st.Composing() || t.saving
 }
 func (a *session) unsafe() bool {
-	if a.busy || a.importing {
+	if a.busy || a.importing || a.pendingCopy != nil {
 		return true
 	}
 	for _, t := range a.tabs {
@@ -213,6 +214,9 @@ func (a *session) usePrefs(p prefs) {
 	}
 }
 func (a *session) blocked() bool {
+	if a.copyBlocked() {
+		return true
+	}
 	if a.unsafe() {
 		a.say(a.t("Finish saving or close unsaved tabs first.", "请先保存或关闭未保存的标签页。"))
 		return true
@@ -420,6 +424,10 @@ func (a *session) jump(line int) {
 }
 func (a *session) closeTab(t *tab) {
 	if !a.touch(t) || t.saving || t.st.Composing() || a.busy {
+		return
+	}
+	if n := a.pendingCopy; n != nil && n.tab == t {
+		a.copyBlocked()
 		return
 	}
 	if t.modified() || t.missing || t.pending != nil {

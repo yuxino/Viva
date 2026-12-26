@@ -213,7 +213,7 @@ type naming struct {
 }
 
 func (a *session) nameDialog(op, name string, t *tab) {
-	if a.busy || a.lib == nil || a.naming.Peek() != nil {
+	if a.busy || a.lib == nil || a.naming.Peek() != nil || a.pendingCopy != nil {
 		return
 	}
 	n := &naming{op: op, tab: t, name: ui.NewSignal(name), lib: a.lib}
@@ -221,8 +221,24 @@ func (a *session) nameDialog(op, name string, t *tab) {
 	// while the user is naming the copy. Pin both text and format now.
 	if op == "copy" {
 		n.source, n.snapshot = t.draft(), t.st.Buffer.Snapshot()
+		// The copy can be the only remaining draft. Keep it through retries
+		// and the in-flight write, even if the source tab has become clean.
+		a.pendingCopy = n
 	}
 	a.naming.Set(n)
+}
+func (a *session) copyBlocked() bool {
+	if a.pendingCopy == nil {
+		return false
+	}
+	a.say(a.t("Save or discard the pending copy first.", "请先保存或放弃这份副本。"))
+	return true
+}
+func (a *session) cancelName(n *naming) {
+	if a.naming.Peek() == n && !a.busy {
+		a.pendingCopy = nil
+		a.naming.Set(nil)
+	}
 }
 func (a *session) named(n *naming) {
 	p := strings.TrimSpace(n.name.Peek())
@@ -245,8 +261,8 @@ func (a *session) named(n *naming) {
 		t.saving = true
 		t.seq++
 	}
-	a.naming.Set(nil)
 	a.busy = true
+	a.naming.Set(nil)
 	a.bump()
 	go func() {
 		var err error
@@ -277,6 +293,9 @@ func (a *session) named(n *naming) {
 				}
 				a.failure(err)
 				return
+			}
+			if a.pendingCopy == n {
+				a.pendingCopy = nil
 			}
 			switch n.op {
 			case "folder":
