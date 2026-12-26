@@ -11,7 +11,17 @@ go run . /absolute/path/to/sample-notes
 go test -run '^$' -bench . -benchmem . ./internal/library
 ```
 
-For a local Mac bundle run `bash packaging/mac.sh "$PWD/out"` with a new output directory. The ad-hoc signature is for local testing. There is no Developer ID signing or notarization. The preview has its own bundle ID, app.yuxino.viva.preview. To isolate even the preview settings, set VIVA_PREVIEW_HOME to an absolute directory outside the sample folder. Only a build given the explicit viva_qa tag imports MyGo automation. Do not ship that build.
+## Build a local Apple Silicon preview
+
+From `next/` in a clean Git checkout on an Apple Silicon Mac with Go 1.27.5, Xcode command line tools and Python 3.9 or later, choose a new output directory and run
+
+```sh
+python3 -B packaging/portable.py "$PWD/dist/try-mac"
+```
+
+The command runs `packaging/mac.sh`, packages the signed app, licenses, guides and sample, then checks the ZIP with Python and extracts it with macOS `ditto`. It verifies the files, permissions, build revision and signature before writing the ZIP and SHA-256 file. Nothing is uploaded. Use Archive Utility to unpack. Python's default extraction loses execute permissions.
+
+The ad-hoc signature is for local testing. There is no Developer ID signing or notarization. The preview has its own bundle ID, app.yuxino.viva.preview. To isolate even the preview settings, set VIVA_PREVIEW_HOME to an absolute directory outside the sample folder. Only a build given the explicit viva_qa tag imports MyGo automation. Do not ship that build.
 
 ## Try one workflow
 
@@ -30,6 +40,8 @@ On macOS, replacing a note preserves Finder tags, FinderInfo and Finder comments
 Settings and session restore are limited to one window. The preview has no production updater, background-image display, direct Windows LevelDB import or complete parity with existing file management. Recovery writes private copies on a system end-session callback, with no guarantee for power loss or process termination.
 
 ## 中文
+
+在 Apple Silicon Mac 上准备 Go 1.27.5、Xcode 命令行工具和 Python 3.9 以上版本。用干净的 Git 工作树，在 `next/` 下执行 `python3 -B packaging/portable.py "$PWD/dist/try-mac"`，输出目录须为新目录。脚本会检查中文文件名、许可和样稿，用系统工具解压并验证权限、提交和签名，最后只在本地生成 ZIP 和 SHA-256 文件。请用 Mac 自带的归档实用工具解压，Python 默认解压会丢失执行权限。
 
 这是独立的 MyGo 预览版。原版安装器、更新通道与设置保持不变。两版打开同一个文件时，保存会改动磁盘上的正文。第一次试用请复制一份文件夹。需要旧配置时先阅读[迁移说明](internal/migrate/README.md)。
 

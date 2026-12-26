@@ -1,0 +1,23 @@
+Viva Preview 3.0 · Apple Silicon · @REVISION@
+
+用 Mac 系统解压。打开 Viva Preview，将「试写」里的「雨后散步.md」拖到应用图标上，或从应用中打开它。
+预览版单独保存设置和历史。保存会写回你打开的文件，请先用样稿或副本。无需导入旧资料。
+这是本机临时签名的试用版，未经 Apple 公证。无需替换正式版或更改系统权限。
+
+试一次改稿
+
+1. 按 ⌘1 至 ⌘4 切换写作、源码、分栏和阅读。写一句话，按 ⌘S 保存。
+2. 在另一款编辑器里修改同一文件并保存。回到 Viva 查看更新。
+3. 在 Viva 写一行，先别保存。再在另一款编辑器里保存不同的改动。
+4. 选择「审阅差异」和「保留两份」。副本保留点击时的正文和换行格式，取名期间再有外部改动也不会替换副本。另存或明确放弃副本后才能退出。
+5. 按 ⇧⌘H 选择旧稿。恢复后先确认草稿，再决定是否保存。
+
+仅支持单窗口。超过 1 MiB 的文件使用源码模式。尚无正式更新、自定义背景显示、全部旧版文件操作或 Windows LevelDB 直读。
+保留 Finder 标签，其他扩展属性和自定义权限可能无法保留。请避免多个程序在同一瞬间保存同一文件。
+若需要迁移，先阅读《旧版备份与导入》。导入的会话可能指向原文件。不要分享备份或恢复资料。
+
+Viva Preview 3.0 for Apple Silicon
+
+Extract with macOS Archive Utility. Open 试写/雨后散步.md in Viva Preview. Settings and history are separate. Saving writes to the file you opened. Start with the sample or a copy. No import is needed.
+Use Cmd+1 to 4 to switch modes and Cmd+S to save. Try an external edit with a clean document, then with an unsaved edit. Choose Review changes → Keep both. Save or explicitly discard the copy before quitting. Shift+Cmd+H opens history.
+Single window, source mode over 1 MiB, no production updates. The app has a local ad-hoc signature and is not notarized. Keep your backups private.

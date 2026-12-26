@@ -31,6 +31,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           go test -race ./...
-          bash packaging/mac.sh "$RUNNER_TEMP/preview"
+          python3 -B -m unittest discover -s packaging -p 'test_portable.py'
+          python3 -B packaging/portable.py "$RUNNER_TEMP/preview"
       - if: runner.os == 'Windows'
         run: go build -trimpath -tags mygo_noinspector -ldflags="-s -w -H=windowsgui" -o VivaPreview.exe .
