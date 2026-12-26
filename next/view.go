@@ -21,13 +21,13 @@ import (
 var artwork []byte
 var portrait, _ = ui.DecodeBitmap(artwork)
 var (
-	ink      = s.LightDark(s.Hex("#282424"), s.Hex("#f1ecea"))
-	muted    = s.LightDark(s.Hex("#726b69"), s.Hex("#bbb1ae"))
-	paper    = s.LightDark(s.Hex("#fffefc"), s.Hex("#211e1e"))
-	shelf    = s.LightDark(s.Hex("#f7f5f2"), s.Hex("#191717"))
-	accent   = s.LightDark(s.Hex("#ae362b"), s.Hex("#ff9582"))
-	selected = s.LightDark(s.Hex("#fae8e3"), s.Hex("#492b29"))
-	line     = s.LightDark(s.Hex("#e9e4df"), s.Hex("#413a38"))
+	ink      = s.LightDark(s.Hex("#282726"), s.Hex("#f5f3ed"))
+	muted    = s.LightDark(s.Hex("#686661"), s.Hex("#c3c1bd"))
+	paper    = s.LightDark(s.Hex("#fffefc"), s.Hex("#222120"))
+	shelf    = s.LightDark(s.Hex("#f7f6f2"), s.Hex("#1b1a19"))
+	accent   = s.LightDark(s.Hex("#302b29"), s.Hex("#f2e1c6"))
+	selected = s.LightDark(s.Hex("#ebe6de"), s.Hex("#494239"))
+	line     = s.LightDark(s.Hex("#e7e4de"), s.Hex("#413e3b"))
 	clear    = s.RGBA(0, 0, 0, 0)
 	fill     = s.Of(s.Grow(1), s.MinWidth(0), s.Width(s.Fill), s.MinHeight(0))
 	full     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
@@ -100,10 +100,10 @@ func (a *session) welcome() {
 	ui.Row().Style(fill, s.Align(s.Center), s.Justify(s.Center), s.Gap(36), s.Padding(0, 24, 52)).Children(func() {
 		ui.Column().Style(s.Width(402), s.Gap(17), s.Align(s.Start)).Children(func() {
 			ui.Text(a.t("LOCAL MARKDOWN", "本地 Markdown")).Style(s.FontWeight(s.Semibold), s.FontSize(12), s.TextColor(accent))
-			ui.Text(a.t("Ready to write?", "今天写点什么？")).Style(s.Font("Georgia"), s.FontSize(41), s.FontWeight(s.Bold))
+			ui.Text(a.t("Ready to write?", "今天想写什么？")).Style(s.Font("Georgia"), s.FontSize(41), s.FontWeight(s.Bold))
 			ui.Text(a.t("Open a folder of notes, or drop a Markdown file here. Your files stay where you put them.", "打开笔记文件夹，或将 Markdown 文档拖到这里。\n文件留在原处，随时可用其他编辑器打开。")).Style(s.FontSize(16), s.LineHeight(1.6), s.TextColor(muted))
 			ui.Row().Style(row, s.Padding(10, 0)).Children(func() {
-				ui.Button(a.t("Open folder…", "打开文件夹…")).Style(s.Background(s.Hex("#ae362b")), s.TextColor(s.Hex("#ffffff")), s.Padding(11, 20), s.Radius(9), s.BorderWidth(0), s.Hover(s.Background(s.Hex("#8f281f")))).OnClick(a.chooseFolder)
+				ui.Button(a.t("Open folder…", "打开文件夹…")).Style(s.Background(s.Hex("#302b29")), s.TextColor(s.Hex("#ffffff")), s.Padding(11, 20), s.Radius(9), s.BorderWidth(0), s.Hover(s.Background(s.Hex("#171513")))).OnClick(a.chooseFolder)
 				ui.Button(a.t("Open a file…", "打开文件…")).Style(quiet, s.TextColor(ink), s.Padding(11, 16)).OnClick(a.chooseFile)
 			})
 			if root := a.initial.Root; root != "" {
@@ -112,7 +112,7 @@ func (a *session) welcome() {
 			}
 			ui.Text(a.notice).Style(small)
 		})
-		ui.Image(portrait).Fit(ui.Contain).Style(s.Width(315), s.Height(396))
+		ui.Image(portrait).Fit(ui.Contain).Style(s.Width(280), s.Height(280))
 	})
 	ui.Row().Style(row, s.Padding(16, 30)).Children(func() {
 		ui.Button(a.t("Import Viva 2 backup…", "导入 Viva 2 备份…")).Style(quiet).OnClick(a.importBackup)
@@ -172,7 +172,7 @@ func (a *session) navigation() {
 			if sec == "history" {
 				ui.Show(func() bool { return len(a.history.Get()) == 0 }, func() { ui.Text(a.t("No saved versions", "暂无历史版本")).Style(small, s.Padding(8)) })
 				ui.List(a.history, func(v library.Version) string { return v.ID + fmt.Sprint(v.CreatedAtMS) }, func(v library.Version, _ ui.ListRow) {
-					label := time.UnixMilli(v.CreatedAtMS).Local().Format("2006-01-02   15:04:05")
+					label := time.UnixMilli(v.CreatedAtMS).Local().Format("01-02  15:04:05") + fmt.Sprintf("     %d B", v.SizeBytes)
 					ui.Button(label).Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.TextColor(ink)).OnClick(func() { a.historical(v.ID) })
 				}).Style(fill)
 			} else {
@@ -286,7 +286,7 @@ func (a *session) desk() {
 			t := a.selected.Get()
 			if t == nil {
 				ui.Column().Style(fill, s.Align(s.Center), s.Justify(s.Center), s.Gap(13)).Children(func() {
-					ui.Image(portrait).Fit(ui.Contain).Style(s.Width(135), s.Height(168))
+					ui.Image(portrait).Fit(ui.Contain).Style(s.Width(124), s.Height(124))
 					ui.Text(a.t("What are you writing today?", "今天想写点什么？")).Style(s.FontSize(23), s.Font("Georgia"))
 					ui.Button(a.t("New note", "新建文档")).Style(quiet, on).OnClick(a.newNote)
 					ui.Button(a.t("Quick open", "快速打开")).Style(quiet).OnClick(a.quickOpen)
