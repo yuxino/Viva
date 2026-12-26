@@ -1,16 +1,10 @@
-<p align="center">
-  <img src="public/art/viva-character-logo-round.webp" width="136" height="136" alt="Viva character logo">
-</p>
-
-<h1 align="center">Viva</h1>
-
-<p align="center"><a href="https://viva.yuxino.cn">Website</a></p>
-
-<p align="center">A Markdown editor for local files on macOS and Windows.</p>
-
-<p align="center">
-  English · <a href="README_ZH.md">简体中文</a>
-</p>
+<div align="center">
+  <a href="docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Viva@main/docs/brand/product-icon.png" width="96" height="96" alt="Viva"></a>
+  <h1>Viva</h1>
+  <p>Write and preview local Markdown files on macOS and Windows.</p>
+  <p><a href="https://viva.yuxino.cn/en/">Website</a> · <a href="https://github.com/yuxino/Viva/releases/latest">Download</a> · <a href="https://viva.yuxino.cn/en/#studio">Try in your browser</a></p>
+  <p><strong>English</strong> · <a href="README_ZH.md">简体中文</a></p>
+</div>
 
 Viva opens a folder of Markdown files so you can write notes, edit drafts, and
 search across documents. Click a paragraph to edit its source in place, or keep
