@@ -70,7 +70,7 @@ type session struct {
 	comparison                                  *ui.Signal[*review]
 	items                                       *ui.Signal[[]item]
 	palette                                     *command.State
-	searchCancel, stopWatch                     context.CancelFunc
+	searchCancel, stopWatch, cancelInitialRead  context.CancelFunc
 	generation, scan, search, selection         uint64
 	width, ratio                                float64
 	initial                                     prefs
@@ -255,6 +255,10 @@ func (a *session) attach(root, home string, lib *library.Library, files, folders
 	a.bump()
 }
 func (a *session) openRoot(root, home string, p prefs, wanted string) {
+	a.openRootWith(root, home, p, wanted, library.Open)
+}
+
+func (a *session) openRootWith(root, home string, p prefs, wanted string, open func(string, string) (*library.Library, error)) {
 	if a.blocked() {
 		return
 	}
@@ -268,19 +272,26 @@ func (a *session) openRoot(root, home string, p prefs, wanted string) {
 		return
 	}
 	a.busy = true
+	ctx, cancel := context.WithCancel(context.Background())
+	if a.lib == nil && home == a.home {
+		a.cancelInitialRead = cancel
+	}
 	a.say(a.t("Reading folder…", "正在读取文件夹…"))
 	go func() {
-		lib, err := library.Open(root, home)
+		lib, err := open(root, home)
 		var files, folders []string
 		var restored []library.Document
 		var deferred []string
-		if err == nil {
+		if err == nil && ctx.Err() == nil {
 			files, folders, err = lib.Scan()
 		}
 		if err == nil && p.Root == root {
 			seen := map[string]bool{}
 			total := 0
 			for _, name := range append([]string{p.Active}, p.Tabs...) {
+				if ctx.Err() != nil {
+					break
+				}
 				if name == "" || seen[name] {
 					continue
 				}
@@ -299,8 +310,10 @@ func (a *session) openRoot(root, home string, p prefs, wanted string) {
 			slices.SortStableFunc(restored, func(i, j library.Document) int { return slices.Index(p.Tabs, i.Path) - slices.Index(p.Tabs, j.Path) })
 		}
 		a.post(func() {
+			defer cancel()
 			a.busy = false
-			if err != nil || a.blocked() {
+			a.cancelInitialRead = nil
+			if ctx.Err() != nil || err != nil || a.blocked() {
 				if lib != nil {
 					lib.Close()
 				}

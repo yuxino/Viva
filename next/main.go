@@ -97,6 +97,11 @@ func (a *session) mayQuit() bool {
 	if a.closed {
 		return true
 	}
+	// A first read may be stuck in the OS. Leave the previous session intact.
+	if a.busy && a.cancelInitialRead != nil && !a.importing && a.lib == nil && a.root == "" && len(a.tabs) == 0 {
+		a.cancelInitialRead()
+		return true
+	}
 	if a.unsafe() {
 		if !a.quitting {
 			a.quitting = true
