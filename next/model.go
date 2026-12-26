@@ -351,13 +351,19 @@ func (a *session) openRootWith(root, home string, p prefs, wanted string, open f
 		})
 	}()
 }
+func (a *session) canNavigate() bool {
+	if old := a.current(); old != nil && old.st.Composing() {
+		a.say(a.t("Finish typing first.", "请先确认输入法候选。"))
+		return false
+	}
+	return true
+}
 func (a *session) open(name string, line int) {
-	if a.lib == nil || a.busy {
+	if a.lib == nil || a.busy || !a.canNavigate() {
 		return
 	}
 	if t := a.byPath(name); t != nil {
-		a.activate(t)
-		a.jump(line)
+		a.activateAt(t, line)
 		return
 	}
 	a.selection++
@@ -377,21 +383,32 @@ func (a *session) open(name string, line int) {
 	}()
 }
 func (a *session) showDocument(d library.Document, line int) {
+	// Typing may have started while the file was being read. Check before
+	// changing the tab list or moving the caret to a search result.
+	if !a.canNavigate() {
+		return
+	}
 	t := a.byPath(d.Path)
 	if t == nil {
 		b := editor.NewBuffer(d.Text)
 		a.deferred = slices.DeleteFunc(a.deferred, func(p string) bool { return p == d.Path })
 		t = &tab{location: ui.NewSignal(d.Path), doc: d, st: &editor.State{Buffer: b, Label: d.Path, SoftWrap: true, NoStickyScroll: true, NoScrollPastEnd: true, NoActiveLine: true, NoAutoClose: true, NoIndentGuides: true, NoFolding: true}}
+		// Let the window handle Outline and History. The editor defaults would
+		// select every matching word or move input into Find and Replace.
+		t.st.Bindings = []editor.Binding{
+			{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL, Command: editor.NoCommand},
+			{Mods: ui.Cmd | ui.Shift, Key: ui.KeyH, Command: editor.NoCommand},
+		}
 		a.tabs = append(a.tabs, t)
 	}
-	a.activate(t)
-	a.jump(line)
+	a.activateAt(t, line)
 }
 func (a *session) activate(t *tab) {
-	if old := a.current(); old != nil && old.st.Composing() {
-		a.say(a.t("Finish typing first.", "请先确认输入法候选。"))
-		return
+	if a.canNavigate() {
+		a.activateAt(t, 0)
 	}
+}
+func (a *session) activateAt(t *tab, line int) {
 	a.selection++
 	a.previewID++
 	a.comparison.Set(nil)
@@ -410,6 +427,7 @@ func (a *session) activate(t *tab) {
 	if a.section.Peek() == "outline" {
 		a.refreshRows()
 	}
+	a.jump(line)
 	a.persist()
 }
 func (a *session) jump(line int) {
@@ -488,6 +506,8 @@ func (a *session) save(t *tab, done func()) {
 	t.seq++
 	lib := a.lib
 	d := t.draft()
+	// New typing can arrive before the write completes.
+	t.st.Buffer.EndGroup()
 	snapshot := t.st.Buffer.Snapshot()
 	a.say(a.t("Saving…", "正在保存…"))
 	a.bump()
@@ -684,6 +704,7 @@ func (a *session) reconcile(t *tab, d library.Document) {
 	if wasMissing || t.pending != nil || t.modified() {
 		if d.Text == t.st.Buffer.String() && (t.formatDraft == nil || t.draft().SameFormat(d)) {
 			t.formatDraft = nil
+			t.st.Buffer.EndGroup()
 			t.st.Buffer.MarkSaved()
 			t.doc = d
 			t.pending = nil
