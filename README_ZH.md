@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/product-icon.png" width="96" height="96" alt="Viva">
+  <a href="docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Viva@main/docs/brand/product-icon.png" width="96" height="96" alt="Viva"></a>
   <h1>Viva</h1>
   <p>在 macOS 和 Windows 上写 Markdown，随时预览，文件保存在本机。</p>
   <p><a href="https://viva.yuxino.cn/">官网</a> · <a href="https://github.com/yuxino/Viva/releases/latest">下载</a> · <a href="https://viva.yuxino.cn/#studio">在线试写</a></p>

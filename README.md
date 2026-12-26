@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/product-icon.png" width="96" height="96" alt="Viva">
+  <a href="docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Viva@main/docs/brand/product-icon.png" width="96" height="96" alt="Viva"></a>
   <h1>Viva</h1>
   <p>Write and preview local Markdown files on macOS and Windows.</p>
   <p><a href="https://viva.yuxino.cn/en/">Website</a> · <a href="https://github.com/yuxino/Viva/releases/latest">Download</a> · <a href="https://viva.yuxino.cn/en/#studio">Try in your browser</a></p>
