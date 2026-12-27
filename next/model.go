@@ -31,6 +31,7 @@ type tab struct {
 	missing, saving                bool
 	bufferEndings                  bool
 	endingSource                   *library.Document
+	breaks                         breakHistory
 	seq                            uint64
 }
 type prefs struct {
@@ -395,6 +396,7 @@ func (a *session) showDocument(d library.Document, line int) {
 		b := editor.NewBuffer(d.EditorText())
 		a.deferred = slices.DeleteFunc(a.deferred, func(p string) bool { return p == d.Path })
 		t = &tab{bufferEndings: b.MixedLineEndings(), location: ui.NewSignal(d.Path), doc: d, st: &editor.State{Buffer: b, Label: d.Path, SoftWrap: true, NoStickyScroll: true, NoScrollPastEnd: true, NoActiveLine: true, NoAutoClose: true, NoIndentGuides: true, NoFolding: true}}
+		b.OnEdit(t.breaks.record)
 		// Let the window handle Outline and History. The editor defaults would
 		// select every matching word or move input into Find and Replace.
 		t.st.Bindings = []editor.Binding{
@@ -536,6 +538,7 @@ func (a *session) save(t *tab, done func()) {
 	// New typing can arrive before the write completes.
 	t.st.Buffer.EndGroup()
 	snapshot := t.st.Buffer.Snapshot()
+	savedAt := len(t.breaks.edits)
 	a.say(a.t("Saving…", "正在保存…"))
 	a.bump()
 	go func() {
@@ -555,7 +558,11 @@ func (a *session) save(t *tab, done func()) {
 			}
 			t.st.Buffer.MarkSavedAt(snapshot)
 			if t.formatDraft != nil {
-				t.adoptEndings(*t.formatDraft)
+				t.adoptEndings(*t.formatDraft, savedAt, t.breaks.staged)
+			} else if t.endingSource == nil {
+				t.breaks.advance(savedAt, savedAt)
+			} else {
+				t.breaks.saved = savedAt
 			}
 			t.doc = saved
 			t.formatDraft = nil
@@ -702,10 +709,12 @@ func (a *session) checkDisk(t *tab) {
 // Use a new mixed template without injecting a synthetic edit or
 // dropping an existing undo/redo chain. A BOM-only change leaves the
 // buffer's own history of individual breaks intact.
-func (t *tab) adoptEndings(d library.Document) {
-	if t.doc.SameEndings(d) {
+func (t *tab) adoptEndings(d library.Document, saved, anchor int) {
+	if t.doc.SameEndings(d) && t.doc.Text == d.Text {
+		t.breaks.saved = saved
 		return
 	}
+	t.breaks.advance(saved, anchor)
 	t.bufferEndings, t.endingSource = false, nil
 	if !d.MixedEndings() {
 		return
@@ -722,7 +731,7 @@ func (t *tab) adoptEndings(d library.Document) {
 }
 
 func (t *tab) acceptDisk(d library.Document) {
-	t.adoptEndings(d)
+	t.adoptEndings(d, t.breaks.saved, t.breaks.saved)
 	t.doc = d
 }
 
@@ -749,7 +758,9 @@ func (a *session) reconcile(t *tab, d library.Document) {
 		// A history restore may be a BOM or line-ending edit alone. Merge
 		// identical changes, but keep the original revision if both sides
 		// chose different formats so Save must go through review.
-		if t.formatDraft != nil && t.draft().SameFormat(d) {
+		// Local line insertions are absent from both source snapshots.
+		// Check convergence before applying them to the restored format.
+		if t.formatDraft != nil && t.formatDraft.SameFormat(d) {
 			t.formatDraft = nil
 		}
 		if t.formatDraft == nil || t.doc.SameFormat(d) {
@@ -764,6 +775,7 @@ func (a *session) reconcile(t *tab, d library.Document) {
 			t.formatDraft = nil
 			t.st.Buffer.EndGroup()
 			t.st.Buffer.MarkSaved()
+			t.breaks.saved = len(t.breaks.edits)
 			t.acceptDisk(d)
 			t.pending = nil
 			a.bump()
@@ -784,6 +796,7 @@ func (a *session) reload(t *tab, d library.Document) {
 	ed := t.st
 	pos, y, x := ed.CursorPos(), ed.ScrollY(), ed.ScrollX()
 	ed.Buffer.Reset(d.EditorText())
+	t.breaks = breakHistory{}
 	t.bufferEndings, t.endingSource = ed.Buffer.MixedLineEndings(), nil
 	t.doc = d
 	t.formatDraft = nil
@@ -874,6 +887,7 @@ func (a *session) applyReview(r *review) {
 		t.formatDraft = nil
 		if !t.doc.SameFormat(r.other) {
 			t.formatDraft = &r.other
+			t.breaks.staged = len(t.breaks.edits)
 		}
 		a.bump()
 		a.comparison.Set(nil)

@@ -17,16 +17,14 @@ import (
 func (t *tab) modified() bool { return t.formatDraft != nil || t.st.Buffer.Modified() }
 func (t *tab) draft() library.Document {
 	if t.formatDraft != nil {
-		return t.doc.WithFormat(*t.formatDraft)
+		d := t.doc.WithFormat(*t.formatDraft)
+		if t.formatDraft.MixedEndings() {
+			return mappedEndings(d, *t.formatDraft, t.breaks.edits[t.breaks.staged:])
+		}
+		return d
 	}
 	if t.endingSource != nil {
-		// A subsequent text-only change keeps the most recently saved
-		// separators. Consult the earlier template only on restoration.
-		lines := t.st.Buffer.LineCount() - 1
-		if lines > strings.Count(t.doc.Text, "\n") && lines <= strings.Count(t.endingSource.Text, "\n") {
-			return t.doc.WithLineEndings(t.endingSource.EditorText())
-		}
-		return t.doc
+		return mappedEndings(t.doc, *t.endingSource, t.breaks.edits)
 	}
 	// A mixed file can temporarily become uniform or one line. Its undo
 	// stack still owns the exact separators of the deleted lines.
