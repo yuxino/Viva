@@ -1,0 +1,37 @@
+name: MyGo preview
+on:
+  pull_request:
+    paths: ['next/**', '.github/workflows/mygo-preview.yml']
+  push:
+    branches: [main]
+    paths: ['next/**', '.github/workflows/mygo-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: next
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: next/go.mod
+          cache-dependency-path: next/go.sum
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - if: runner.os == 'macOS'
+        run: |
+          go test -race ./...
+          python3 -B -m unittest discover -s packaging -p 'test_portable.py'
+          python3 -B packaging/portable.py "$RUNNER_TEMP/preview"
+      - if: runner.os == 'Windows'
+        run: go build -trimpath -tags mygo_noinspector -ldflags="-s -w -H=windowsgui" -o VivaPreview.exe .
