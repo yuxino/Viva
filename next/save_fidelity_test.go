@@ -95,7 +95,7 @@ func TestHeadingAfterRemovingPrefix(t *testing.T) {
 		a.save(tab, nil)
 		synctest.Wait()
 		requireBytes(t, file, "\ufeff# Note")
-		tt.Key(ui.Cmd, ui.KeyRight)
+		tt.Key(0, ui.KeyEnd)
 		tt.Type("!")
 		a.save(tab, nil)
 		synctest.Wait()
