@@ -129,19 +129,7 @@ func (a *session) quitNext() {
 			return
 		}
 		a.quitting = true
-		version := t.st.Buffer.Version()
-		a.ask(a.t("Save before quitting?", "退出前保存？"), t.doc.Path, []string{a.t("Cancel", "取消"), a.t("Save", "保存"), a.t("Discard", "放弃更改")}, func(i int) {
-			a.quitting = false
-			if !a.touch(t) || t.st.Buffer.Version() != version || t.st.Composing() || t.saving {
-				return
-			}
-			if i == 1 {
-				a.save(t, a.quitNext)
-			} else if i == 2 {
-				a.remove(t)
-				a.quitNext()
-			}
-		})
+		a.ask(a.t("Save before quitting?", "退出前保存？"), t.doc.Path, []string{a.t("Cancel", "取消"), a.t("Save", "保存"), a.t("Discard", "放弃更改")}, a.closeDecision(t, true))
 		return
 	}
 	mygo.App.Quit()

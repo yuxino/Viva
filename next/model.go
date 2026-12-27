@@ -449,24 +449,49 @@ func (a *session) closeTab(t *tab) {
 		return
 	}
 	if t.modified() || t.missing || t.pending != nil {
-		a.ask(a.t("Save changes?", "保存修改？"), t.doc.Path, []string{a.t("Cancel", "取消"), a.t("Save", "保存"), a.t("Discard", "放弃更改")}, func(i int) {
-			if !a.touch(t) {
-				return
-			}
-			if i == 1 {
-				a.save(t, func() {
-					if !t.dirty() {
-						a.remove(t)
-					}
-				})
-			} else if i == 2 {
-				a.remove(t)
-			}
-		})
+		a.ask(a.t("Save changes?", "保存修改？"), t.doc.Path, []string{a.t("Cancel", "取消"), a.t("Save", "保存"), a.t("Discard", "放弃更改")}, a.closeDecision(t, false))
 		return
 	}
 	a.remove(t)
 }
+
+// Native dialogs return asynchronously. A decision applies only to the draft
+// and disk state that prompted it, including a format-only history restore.
+func (a *session) closeDecision(t *tab, quitting bool) func(int) {
+	version, draft := t.st.Buffer.Version(), t.draft()
+	pending, missing := t.pending, t.missing
+	return func(choice int) {
+		if quitting {
+			a.quitting = false
+		}
+		if choice == 0 || a.closed || !a.touch(t) {
+			return
+		}
+		if a.busy || a.importing || a.pendingCopy != nil || t.saving || t.st.Composing() ||
+			t.st.Buffer.Version() != version || t.draft() != draft || t.pending != pending || t.missing != missing {
+			a.say(a.t("The document changed. Review it before closing.", "文档状态已变化，请确认后再关闭。"))
+			return
+		}
+		switch choice {
+		case 1:
+			if quitting {
+				a.save(t, a.quitNext)
+				return
+			}
+			a.save(t, func() {
+				if !t.dirty() {
+					a.remove(t)
+				}
+			})
+		case 2:
+			a.remove(t)
+			if quitting {
+				a.quitNext()
+			}
+		}
+	}
+}
+
 func (a *session) remove(t *tab) {
 	i := slices.Index(a.tabs, t)
 	if i < 0 {
