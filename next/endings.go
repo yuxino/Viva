@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"slices"
 	"strings"
 
@@ -17,9 +18,42 @@ type breakBatch []breakEdit
 type breakHistory struct {
 	edits         []breakBatch
 	saved, staged int
+	restore       *replacement
 }
 
+// A disk format change over local edits leaves the native undo stack
+// in its earlier format. After a whole-document replacement MyGo owns
+// exact separators again. Remember the boundary, including the breaks,
+// so Undo returns to the mapped draft and Redo to the restored snapshot.
+// Only whole replacements need comparison. No document copy is retained.
+type replacement struct {
+	before, after [32]byte
+	active        bool
+}
+
+func snapshotKey(s editor.Snapshot) [32]byte {
+	hash := sha256.New()
+	_, _ = s.WriteTo(hash)
+	var key [32]byte
+	hash.Sum(key[:0])
+	return key
+}
+
+func (h *breakHistory) useNative(before, after editor.Snapshot) {
+	h.restore = &replacement{snapshotKey(before), snapshotKey(after), true}
+}
+
+func (h *breakHistory) native() bool { return h.restore != nil && h.restore.active }
+
 func (h *breakHistory) record(old, next editor.Snapshot, changes []editor.Change) {
+	if r := h.restore; r != nil && len(changes) == 1 && changes[0] == (editor.Change{OldEnd: old.Len(), NewEnd: next.Len()}) {
+		from, to := snapshotKey(old), snapshotKey(next)
+		if from == r.after && to == r.before {
+			r.active = false
+		} else if from == r.before && to == r.after {
+			r.active = true
+		}
+	}
 	var batch breakBatch
 	for _, c := range changes {
 		from, at := old.LineOf(c.OldStart), next.LineOf(c.NewStart)
@@ -40,6 +74,7 @@ func (h *breakHistory) record(old, next editor.Snapshot, changes []editor.Change
 // Keep only edits newer than the newly accepted formatting. A save may
 // finish after more input, so the saved index is captured with its snapshot.
 func (h *breakHistory) advance(saved, start int) {
+	h.restore = nil
 	h.edits = h.edits[start:]
 	h.saved, h.staged = saved-start, 0
 	if len(h.edits) == 0 {

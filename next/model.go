@@ -710,7 +710,9 @@ func (a *session) checkDisk(t *tab) {
 // dropping an existing undo/redo chain. A BOM-only change leaves the
 // buffer's own history of individual breaks intact.
 func (t *tab) adoptEndings(d library.Document, saved, anchor int) {
-	if t.doc.SameEndings(d) && t.doc.Text == d.Text {
+	// A format-only restore can also repair shifted breaks in the
+	// live draft even though the two disk snapshots are identical.
+	if t.formatDraft == nil && t.doc.SameEndings(d) && t.doc.Text == d.Text {
 		t.breaks.saved = saved
 		return
 	}
@@ -872,6 +874,28 @@ func (a *session) historical(id string) {
 		})
 	}()
 }
+
+// Replace the body in one undo step. Its baseline is the file's format,
+// never the shifted breaks of the discarded draft. Any format chosen by
+// the user stays separate so Revert file format need not undo the body.
+func (t *tab) restoreSnapshot(snapshot library.Document) {
+	b := t.st.Buffer
+	t.formatDraft = nil
+	if b.String() != snapshot.Text {
+		base := t.doc
+		base.Text = snapshot.Text
+		before := b.Snapshot()
+		b.EditWithLineEndings(editor.Edit{End: before.Len(), Text: base.EditorText()})
+		if t.endingSource != nil && !t.breaks.native() {
+			t.breaks.useNative(before, b.Snapshot())
+		}
+	}
+	if !t.doc.SameFormat(snapshot) || !t.draft().SameFormat(snapshot) {
+		t.formatDraft = &snapshot
+		t.breaks.staged = len(t.breaks.edits)
+	}
+}
+
 func (a *session) applyReview(r *review) {
 	if a.comparison.Peek() != r || r.tab != a.current() {
 		return
@@ -881,14 +905,7 @@ func (a *session) applyReview(r *review) {
 		if t.saving || t.st.Composing() {
 			return
 		}
-		if t.st.Buffer.String() != r.other.Text {
-			t.st.Buffer.Set(r.other.Text)
-		}
-		t.formatDraft = nil
-		if !t.doc.SameFormat(r.other) {
-			t.formatDraft = &r.other
-			t.breaks.staged = len(t.breaks.edits)
-		}
+		t.restoreSnapshot(r.other)
 		a.bump()
 		a.comparison.Set(nil)
 		a.say(a.t("Restored as a draft. Save when ready.", "已恢复为草稿，确认后保存。"))

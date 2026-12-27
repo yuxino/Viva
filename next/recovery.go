@@ -23,12 +23,12 @@ func (t *tab) draft() library.Document {
 		}
 		return d
 	}
-	if t.endingSource != nil {
+	if t.endingSource != nil && !t.breaks.native() {
 		return mappedEndings(t.doc, *t.endingSource, t.breaks.edits)
 	}
 	// A mixed file can temporarily become uniform or one line. Its undo
 	// stack still owns the exact separators of the deleted lines.
-	if t.bufferEndings {
+	if t.bufferEndings || t.breaks.native() {
 		var body strings.Builder
 		_, _ = t.st.Buffer.Snapshot().WriteTo(&body)
 		return t.doc.WithLineEndings(body.String())
