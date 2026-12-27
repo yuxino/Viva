@@ -87,9 +87,11 @@ func (d Document) WithFormat(source Document) Document {
 // SameFormat compares the BOM and newline style independently of the text.
 // For mixed line endings, the order of separators matters.
 func (d Document) SameFormat(other Document) bool {
-	if d.hasBOM != other.hasBOM {
-		return false
-	}
+	return d.hasBOM == other.hasBOM && d.SameEndings(other)
+}
+
+// SameEndings ignores the UTF-8 signature, which never belongs to the buffer.
+func (d Document) SameEndings(other Document) bool {
 	a, b := d.format, other.format
 	if a == b {
 		return true
@@ -397,6 +399,12 @@ func encode(text, original string) string {
 	return b.String()
 }
 
+// A mixed template contains the original body. Uniform templates are
+// empty (LF), CR or CRLF.
+func (d Document) MixedEndings() bool {
+	return d.format != "" && d.format != "\r" && d.format != "\r\n"
+}
+
 func commonTail(text, raw string) (int, int) {
 	i, j := len(text), len(raw)
 	for a, b := i, j; a > 0 && b > 0; {
@@ -412,8 +420,12 @@ func commonTail(text, raw string) (int, int) {
 		} else if text[a] != raw[b] {
 			break
 		}
-		if (a == 0 || text[a-1] == '\n') && (b == 0 || raw[b-1] == '\n' || raw[b-1] == '\r') {
-			i, j = a, b
+		if b == 0 || raw[b-1] == '\n' || raw[b-1] == '\r' {
+			// A joined line still ends in the original second line.
+			// Keep that whole suffix, including its separator.
+			if a == 0 || text[a-1] == '\n' || text[a] != '\n' {
+				i, j = a, b
+			}
 		}
 	}
 	return i, j

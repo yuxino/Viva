@@ -126,3 +126,69 @@ func TestSingleLineCopyOfMixedFileOpensSavedContents(t *testing.T) {
 		}
 	})
 }
+
+func TestMixedFormatChangesKeepUndo(t *testing.T) {
+	const mixed = "甲\r\n乙\n丙\r"
+	const want = "\ufeff" + mixed
+	for _, source := range []string{"bom", "disk", "history", "history-before-save", "dirty", "redo"} {
+		t.Run(source, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				initial := "甲\n乙\n丙\n"
+				if source == "bom" {
+					initial = mixed
+				}
+				a, tt := openEditor(t, initial)
+				tab := a.current()
+				path := filepath.Join(a.root, tab.doc.Path)
+				prefix := ""
+				switch source {
+				case "history", "history-before-save":
+					a.compare(tab, replaceOnDisk(t, a, "old.md", want), true)
+					a.applyReview(a.comparison.Peek())
+					if source == "history" {
+						a.save(tab, nil)
+						synctest.Wait()
+					}
+				default:
+					if source == "dirty" || source == "redo" {
+						tt.Type("草")
+						if source == "redo" {
+							tt.Key(ui.Cmd, ui.KeyZ)
+						}
+						prefix = "草"
+					}
+					a.reconcile(tab, replaceOnDisk(t, a, tab.doc.Path, want))
+					if source == "redo" {
+						tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+					}
+				}
+				if tab.st.Buffer.String() != prefix+"甲\n乙\n丙\n" {
+					t.Fatal("lost text or redo when adopting format")
+				}
+				tt.Key(0, ui.KeyRight)
+				tt.Key(0, ui.KeyDelete)
+				a.save(tab, nil)
+				synctest.Wait()
+				requireBytes(t, path, "\ufeff"+prefix+"甲乙\n丙\r")
+				// A save after changing the tail must not reassign the
+				// first line's break from the pre-join template.
+				tt.Key(0, ui.KeyEnd)
+				tt.Type("!")
+				a.save(tab, nil)
+				synctest.Wait()
+				requireBytes(t, path, "\ufeff"+prefix+"甲乙!\n丙\r")
+				tt.Key(ui.Cmd, ui.KeyZ)
+				tt.Key(ui.Cmd, ui.KeyZ)
+				a.save(tab, nil)
+				synctest.Wait()
+				requireBytes(t, path, "\ufeff"+prefix+mixed)
+				if prefix != "" {
+					tt.Key(ui.Cmd, ui.KeyZ)
+					a.save(tab, nil)
+					synctest.Wait()
+					requireBytes(t, path, want)
+				}
+			})
+		})
+	}
+}

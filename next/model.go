@@ -30,6 +30,7 @@ type tab struct {
 	location                       *ui.Signal[string]
 	missing, saving                bool
 	bufferEndings                  bool
+	endingSource                   *library.Document
 	seq                            uint64
 }
 type prefs struct {
@@ -552,12 +553,12 @@ func (a *session) save(t *tab, done func()) {
 				a.checkDisk(t)
 				return
 			}
+			t.st.Buffer.MarkSavedAt(snapshot)
 			if t.formatDraft != nil {
-				t.bufferEndings = false
+				t.adoptEndings(*t.formatDraft)
 			}
 			t.doc = saved
 			t.formatDraft = nil
-			t.st.Buffer.MarkSavedAt(snapshot)
 			if t.modified() {
 				a.say(a.t("Earlier changes saved. New edits remain.", "之前的修改已保存，仍有新草稿。"))
 			} else {
@@ -698,11 +699,30 @@ func (a *session) checkDisk(t *tab) {
 	}()
 }
 
-// An accepted external format supersedes the editor's original separators.
-func (t *tab) acceptDisk(d library.Document) {
-	if !t.doc.SameFormat(d) {
-		t.bufferEndings = false
+// Use a new mixed template without injecting a synthetic edit or
+// dropping an existing undo/redo chain. A BOM-only change leaves the
+// buffer's own history of individual breaks intact.
+func (t *tab) adoptEndings(d library.Document) {
+	if t.doc.SameEndings(d) {
+		return
 	}
+	t.bufferEndings, t.endingSource = false, nil
+	if !d.MixedEndings() {
+		return
+	}
+	b := t.st.Buffer
+	if !b.CanUndo() && !b.CanRedo() && !b.Modified() && b.String() == d.Text {
+		b.Reset(d.EditorText())
+		t.bufferEndings = true
+		return
+	}
+	// The buffer still knows its previous format. Keep the accepted
+	// template across saves so undo can recover a removed separator.
+	t.endingSource = &d
+}
+
+func (t *tab) acceptDisk(d library.Document) {
+	t.adoptEndings(d)
 	t.doc = d
 }
 
@@ -764,7 +784,7 @@ func (a *session) reload(t *tab, d library.Document) {
 	ed := t.st
 	pos, y, x := ed.CursorPos(), ed.ScrollY(), ed.ScrollX()
 	ed.Buffer.Reset(d.EditorText())
-	t.bufferEndings = ed.Buffer.MixedLineEndings()
+	t.bufferEndings, t.endingSource = ed.Buffer.MixedLineEndings(), nil
 	t.doc = d
 	t.formatDraft = nil
 	t.pending = nil
