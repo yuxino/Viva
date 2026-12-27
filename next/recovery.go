@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -17,6 +18,13 @@ func (t *tab) modified() bool { return t.formatDraft != nil || t.st.Buffer.Modif
 func (t *tab) draft() library.Document {
 	if t.formatDraft != nil {
 		return t.doc.WithFormat(*t.formatDraft)
+	}
+	// A mixed file can temporarily become uniform or one line. Its undo
+	// stack still owns the exact separators of the deleted lines.
+	if t.bufferEndings {
+		var body strings.Builder
+		_, _ = t.st.Buffer.Snapshot().WriteTo(&body)
+		return t.doc.WithLineEndings(body.String())
 	}
 	return t.doc
 }

@@ -45,10 +45,31 @@ type Document struct {
 	// an empty snapshot over a document that has a BOM.
 	format    string
 	formatSet bool
+	hasBOM    bool
+}
+
+// EditorText carries per-line endings into the editor's undo stack. The
+// signature is not editable content. Always use the current text: a copy
+// can have a new body while inheriting the source document's separators.
+func (d Document) EditorText() string { return encode(d.Text, d.format) }
+
+// WithLineEndings takes the editor's separators, leaving the signature and
+// optimistic write revision alone. One line gives no new format information.
+func (d Document) WithLineEndings(body string) Document {
+	if strings.ContainsAny(body, "\r\n") {
+		d.format, d.formatSet = formatTemplate(body), true
+	}
+	return d
 }
 
 // EncodedText applies this document’s line endings and BOM to a recovery draft.
-func (d Document) EncodedText(text string) string { return encode(text, d.format) }
+func (d Document) EncodedText(text string) string {
+	body := encode(text, d.format)
+	if d.hasBOM {
+		return bom + body
+	}
+	return body
+}
 
 // CopyAs prepares a create-only draft with the source document's BOM and
 // line endings. The source need not still exist when the copy is saved.
@@ -59,19 +80,19 @@ func (d Document) CopyAs(name, text string) Document {
 // WithFormat takes the source's encoding without changing the destination's
 // text, path or revision guard. Save remains an explicit operation.
 func (d Document) WithFormat(source Document) Document {
-	d.format, d.formatSet = source.format, true
+	d.format, d.formatSet, d.hasBOM = source.format, true, source.hasBOM
 	return d
 }
 
 // SameFormat compares the BOM and newline style independently of the text.
 // For mixed line endings, the order of separators matters.
 func (d Document) SameFormat(other Document) bool {
+	if d.hasBOM != other.hasBOM {
+		return false
+	}
 	a, b := d.format, other.format
 	if a == b {
 		return true
-	}
-	if strings.HasPrefix(a, bom) != strings.HasPrefix(b, bom) {
-		return false
 	}
 	for {
 		left, nextA := nextEnding(a)
@@ -282,26 +303,39 @@ func normalize(text string) string {
 
 // Only a mixed file needs its original text for commonTail. Uniform files
 // keep a compact template, avoiding a second full copy of CRLF documents.
-func formatTemplate(raw string) string {
-	prefix := ""
-	if strings.HasPrefix(raw, bom) {
-		prefix = bom
+func formatTemplate(body string) string {
+	if !strings.Contains(body, "\r") {
+		return ""
 	}
-	if !strings.Contains(raw, "\r") {
-		return prefix
+	if !strings.Contains(body, "\n") {
+		return "\r"
 	}
-	if !strings.Contains(raw, "\n") {
-		return prefix + "\r"
+	if n := strings.Count(body, "\r\n"); n == strings.Count(body, "\r") && n == strings.Count(body, "\n") {
+		return "\r\n"
 	}
-	if n := strings.Count(raw, "\r\n"); n == strings.Count(raw, "\r") && n == strings.Count(raw, "\n") {
-		return prefix + "\r\n"
-	}
-	return raw
+	return body
 }
 
 func (d Document) withRawText(raw string) Document {
-	d.Text = normalize(strings.TrimPrefix(raw, bom))
-	d.format, d.formatSet = formatTemplate(raw), true
+	body, hasBOM := strings.CutPrefix(raw, bom)
+	d.Text = normalize(body)
+	d.format, d.formatSet, d.hasBOM = formatTemplate(body), true, hasBOM
+	return d
+}
+
+// Only a fresh read infers a signature. While editing, a leading U+FEFF can
+// be user text. A single-line save also has no evidence of a new line style.
+func (l *Library) savedDocument(d Document, raw string, st fs.FileInfo) Document {
+	d.Revision = l.revision(d.Path, raw, st)
+	d.HistoryWarning = false
+	d.Text = normalize(d.Text)
+	if strings.Contains(d.Text, "\n") {
+		body := raw
+		if d.hasBOM {
+			body = strings.TrimPrefix(raw, bom)
+		}
+		d.format = formatTemplate(body)
+	}
 	return d
 }
 
@@ -317,25 +351,19 @@ func nextEnding(s string) (separator, rest string) {
 	return s[i:end], s[end:]
 }
 
-// Preserve the original BOM and individual line separators, including mixed
-// LF/CRLF files. New lines after the last original line use the first style.
+// Preserve individual line separators, including mixed LF/CRLF files.
+// New lines after the last original line use the first style.
 func encode(text, original string) string {
 	text = normalize(text)
-	prefix := ""
-	if strings.HasPrefix(original, bom) {
-		prefix = bom
-		original = original[len(bom):]
-	}
 	if !strings.Contains(original, "\r") {
-		return prefix + text
+		return text
 	}
 	if original == "\r" || original == "\r\n" {
-		return prefix + strings.ReplaceAll(text, "\n", original)
+		return strings.ReplaceAll(text, "\n", original)
 	}
 	style, _ := nextEnding(original)
 	var b strings.Builder
-	b.Grow(len(text) + len(prefix))
-	b.WriteString(prefix)
+	b.Grow(len(text))
 	// On insertion or deletion, retain the untouched trailing lines in
 	// their original order, rather than shifting each separator by one.
 	suffix := ""
@@ -486,16 +514,15 @@ func (l *Library) Save(doc Document) (Document, error) {
 		}
 		mode = before.Mode().Perm()
 	}
-	format := old
-	if doc.formatSet {
-		format = doc.format
+	if !doc.formatSet {
+		doc = doc.WithFormat(Document{}.withRawText(old))
 	}
-	raw := encode(doc.Text, format)
+	raw := doc.EncodedText(doc.Text)
 	if len(raw) > MaxDocumentBytes {
 		return doc, ErrTooLarge
 	}
 	if !create && old == raw {
-		return l.document(doc.Path, raw, before), nil
+		return l.savedDocument(doc, raw, before), nil
 	}
 	name := path.Base(doc.Path)
 	err = writeAtomicWithSource(dir, name, raw, mode, create, before, func() error {
@@ -529,7 +556,7 @@ func (l *Library) Save(doc Document) (Document, error) {
 	if persisted != raw {
 		return doc, ErrConflict
 	}
-	saved := l.document(doc.Path, raw, info)
+	saved := l.savedDocument(doc, raw, info)
 	saved.HistoryWarning = l.record(doc.Path, old, raw, create) != nil
 	return saved, nil
 }

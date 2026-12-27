@@ -29,6 +29,7 @@ type tab struct {
 	pending, previous, formatDraft *library.Document
 	location                       *ui.Signal[string]
 	missing, saving                bool
+	bufferEndings                  bool
 	seq                            uint64
 }
 type prefs struct {
@@ -390,9 +391,9 @@ func (a *session) showDocument(d library.Document, line int) {
 	}
 	t := a.byPath(d.Path)
 	if t == nil {
-		b := editor.NewBuffer(d.Text)
+		b := editor.NewBuffer(d.EditorText())
 		a.deferred = slices.DeleteFunc(a.deferred, func(p string) bool { return p == d.Path })
-		t = &tab{location: ui.NewSignal(d.Path), doc: d, st: &editor.State{Buffer: b, Label: d.Path, SoftWrap: true, NoStickyScroll: true, NoScrollPastEnd: true, NoActiveLine: true, NoAutoClose: true, NoIndentGuides: true, NoFolding: true}}
+		t = &tab{bufferEndings: b.MixedLineEndings(), location: ui.NewSignal(d.Path), doc: d, st: &editor.State{Buffer: b, Label: d.Path, SoftWrap: true, NoStickyScroll: true, NoScrollPastEnd: true, NoActiveLine: true, NoAutoClose: true, NoIndentGuides: true, NoFolding: true}}
 		// Let the window handle Outline and History. The editor defaults would
 		// select every matching word or move input into Find and Replace.
 		t.st.Bindings = []editor.Binding{
@@ -551,6 +552,9 @@ func (a *session) save(t *tab, done func()) {
 				a.checkDisk(t)
 				return
 			}
+			if t.formatDraft != nil {
+				t.bufferEndings = false
+			}
 			t.doc = saved
 			t.formatDraft = nil
 			t.st.Buffer.MarkSavedAt(snapshot)
@@ -693,6 +697,15 @@ func (a *session) checkDisk(t *tab) {
 		})
 	}()
 }
+
+// An accepted external format supersedes the editor's original separators.
+func (t *tab) acceptDisk(d library.Document) {
+	if !t.doc.SameFormat(d) {
+		t.bufferEndings = false
+	}
+	t.doc = d
+}
+
 func (a *session) reconcile(t *tab, d library.Document) {
 	if d.Path != t.doc.Path {
 		return
@@ -720,7 +733,7 @@ func (a *session) reconcile(t *tab, d library.Document) {
 			t.formatDraft = nil
 		}
 		if t.formatDraft == nil || t.doc.SameFormat(d) {
-			t.doc = d
+			t.acceptDisk(d)
 			t.pending = nil
 			a.bump()
 			return
@@ -731,7 +744,7 @@ func (a *session) reconcile(t *tab, d library.Document) {
 			t.formatDraft = nil
 			t.st.Buffer.EndGroup()
 			t.st.Buffer.MarkSaved()
-			t.doc = d
+			t.acceptDisk(d)
 			t.pending = nil
 			a.bump()
 			return
@@ -750,7 +763,8 @@ func (a *session) reconcile(t *tab, d library.Document) {
 func (a *session) reload(t *tab, d library.Document) {
 	ed := t.st
 	pos, y, x := ed.CursorPos(), ed.ScrollY(), ed.ScrollX()
-	ed.Buffer.Reset(d.Text)
+	ed.Buffer.Reset(d.EditorText())
+	t.bufferEndings = ed.Buffer.MixedLineEndings()
 	t.doc = d
 	t.formatDraft = nil
 	t.pending = nil

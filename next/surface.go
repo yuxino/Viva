@@ -382,7 +382,7 @@ func (a *session) status(t *tab) {
 					t.formatDraft = nil
 					a.comparison.Set(nil)
 					if t.pending != nil && t.pending.Text == t.doc.Text {
-						t.doc = *t.pending
+						t.acceptDisk(*t.pending)
 						t.pending = nil
 						a.say(a.t("Using the file format on disk", "已采用磁盘上的文件格式"))
 					}
