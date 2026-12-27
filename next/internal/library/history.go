@@ -21,6 +21,12 @@ func HistoryKey(domain, value string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// WorkspaceHistoryKey uses the same canonical directory as Open, including
+// the extended Windows path used by Viva 2.
+func WorkspaceHistoryKey(canonical string) string {
+	return HistoryKey("workspace", historyRoot(canonical))
+}
+
 type Version struct {
 	ID          string `json:"versionId"`
 	CreatedAtMS int64  `json:"createdAtMs"`

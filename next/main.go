@@ -373,7 +373,11 @@ func (a *session) importBackup() {
 					return
 				}
 				s := plan.Summary
-				msg := fmt.Sprintf(a.t("Folder: %s\n%d tabs · %d versions\nCreate an isolated profile. No Markdown files are copied or overwritten. Select the original workspace separately.", "文件夹：%s\n%d 个标签页 · %d 个历史版本\n将创建独立配置。不会复制或覆盖 Markdown 文件。请另行选择原工作区。"), s.Workspace, len(s.OpenDocuments), s.Versions)
+				folder := s.Workspace
+				if folder == "" {
+					folder = a.t("Not recorded", "未记录")
+				}
+				msg := fmt.Sprintf(a.t("Folder: %s\n%d tabs · %d versions\nCreate an isolated profile. No Markdown files are copied or overwritten. Select the original workspace separately.", "文件夹：%s\n%d 个标签页 · %d 个历史版本\n将创建独立配置。不会复制或覆盖 Markdown 文件。请另行选择原工作区。"), folder, len(s.OpenDocuments), s.Versions)
 				if s.HasCustomBackground {
 					msg += a.t("\nCustom backgrounds are not displayed in this preview.", "\n此预览版暂不显示自定义背景。")
 				}
@@ -385,13 +389,16 @@ func (a *session) importBackup() {
 						if a.blocked() {
 							return
 						}
-						if !matchesWorkspace(root, s.Workspace) {
-							a.say(a.t("Folder does not match the backup.", "文件夹与备份信息不符。"))
-							return
-						}
 						dst := filepath.Join(a.base, "import-"+time.Now().Format("20060102-150405.000000000"))
 						a.importing = true
 						go func() {
+							if !matchesWorkspace(root, plan) {
+								a.post(func() {
+									a.importing = false
+									a.say(a.t("Folder does not match the backup. Choose the original workspace.", "文件夹与备份不符，请选择原工作区。"))
+								})
+								return
+							}
 							e := plan.Apply(dst)
 							a.post(func() {
 								a.importing = false

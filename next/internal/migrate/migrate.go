@@ -34,10 +34,11 @@ type Summary struct {
 }
 
 type Plan struct {
-	Summary Summary
-	source  string
-	info    os.FileInfo
-	digest  string
+	Summary    Summary
+	source     string
+	info       os.FileInfo
+	digest     string
+	historyIDs []string
 }
 
 type receipt struct {
@@ -181,10 +182,11 @@ func Load(destination string) (Summary, error) {
 }
 
 type transfer struct {
-	root    *os.Root
-	stage   string
-	h       hash.Hash
-	summary Summary
+	root       *os.Root
+	stage      string
+	h          hash.Hash
+	summary    Summary
+	historyIDs []string
 }
 
 func scan(src, stage string, info os.FileInfo) (*Plan, error) {
@@ -221,7 +223,7 @@ func scan(src, stage string, info os.FileInfo) (*Plan, error) {
 	if len(values) == 0 && t.summary.Versions == 0 {
 		return nil, errors.New("no Viva settings or history in this folder")
 	}
-	return &Plan{Summary: t.summary, source: src, info: info, digest: fmt.Sprintf("%x", t.h.Sum(nil))}, nil
+	return &Plan{Summary: t.summary, historyIDs: t.historyIDs, source: src, info: info, digest: fmt.Sprintf("%x", t.h.Sum(nil))}, nil
 }
 
 func (t *transfer) record(name string, data []byte) error {

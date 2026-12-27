@@ -105,7 +105,7 @@ func Open(root, stateDir string) (*Library, error) {
 		workspace.Close()
 		return nil, err
 	}
-	return &Library{workspace, state, HistoryKey("workspace", historyRoot(canonical))}, nil
+	return &Library{workspace, state, WorkspaceHistoryKey(canonical)}, nil
 }
 
 func openState(name string) (*os.Root, error) {

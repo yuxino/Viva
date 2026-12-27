@@ -66,6 +66,16 @@ func names(root *os.Root, dir string, limit int) ([]string, error) {
 	return result, nil
 }
 
+// HasHistoryFor only resolves the directory selected by the user. A backup
+// may cover several workspaces and contain empty directories after pruning.
+func (p *Plan) HasHistoryFor(chosen string) bool {
+	if !filepath.IsAbs(chosen) {
+		return false
+	}
+	canonical, err := filepath.EvalSymlinks(chosen)
+	return err == nil && slices.Contains(p.historyIDs, library.WorkspaceHistoryKey(canonical))
+}
+
 func (t *transfer) history() error {
 	if _, err := t.root.Lstat(historyDir); os.IsNotExist(err) {
 		return nil
@@ -88,6 +98,7 @@ func (t *transfer) history() error {
 		if scopes > maxVersions {
 			return errors.New("too many history scopes")
 		}
+		before := t.summary.Versions
 		for _, doc := range docs {
 			if !isID(doc) {
 				return errors.New("invalid Viva history document")
@@ -95,6 +106,9 @@ func (t *transfer) history() error {
 			if err = t.documentHistory(filepath.Join(dir, doc)); err != nil {
 				return err
 			}
+		}
+		if t.summary.Versions > before {
+			t.historyIDs = append(t.historyIDs, ws)
 		}
 	}
 	return nil

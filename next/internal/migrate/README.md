@@ -24,7 +24,7 @@ The exporter reads a temporary copy of the selected database and retains only th
 ### Review, import and switch back
 
 1. Choose **Import Viva 2 backup…** on the Viva Preview welcome screen or in **Preferences**. Select the backup folder. Review the workspace name and tab and version counts. Cancel to leave the preview profile unchanged.
-2. Confirm by choosing the original Markdown folder separately. The backup cannot authorize a folder. History keys are derived from the canonical absolute workspace path and the relative file path. Moving or renaming either breaks the association. History-only imports also need the original folder.
+2. Confirm by choosing the original Markdown folder separately. The backup cannot authorize a folder. History keys are derived from the canonical absolute workspace path and the relative file path. Moving or renaming either breaks the association. With history alone, the preview checks that the selected folder has at least one version in the backup before creating a profile.
 3. The app verifies the selection again and publishes an independent profile. A changed backup, invalid path, symlink, corrupt snapshot or existing destination stops the import. Existing profiles and original Markdown files remain untouched. Loading an earlier version opens a draft. Saving it changes the real file.
 4. To switch back, resolve any unsaved edits, then choose **Preferences → Switch profile… → default** or quit Preview and reopen Viva 2. Switching profiles does not undo later changes saved to Markdown files. Leave the backup intact.
 
@@ -50,7 +50,7 @@ Each history entry consists of an unmodified snapshot and its JSON metadata. The
 ### 确认与回退
 
 1. 在 Viva Preview 的欢迎页或「偏好设置」中选择「导入 Viva 2 备份…」，选中备份目录，检查工作区、标签数和历史版本数。取消时不会更改当前配置。
-2. 再单独选择原 Markdown 文件夹。备份中的路径不能直接授权读文件。历史记录按工作区的规范绝对路径和文档相对路径匹配，移动或改名后无法自动关联。只导入历史时也要选原目录。
+2. 再单独选择原 Markdown 文件夹。备份中的路径不能直接授权读文件。历史记录按工作区的规范绝对路径和文档相对路径匹配，移动或改名后无法自动关联。仅导入历史时，会先确认备份中有该工作区的历史版本，再创建配置。
 3. 确认后，应用会重新校验并创建独立配置。备份内容变化、非法路径、符号链接、损坏快照和同名目标都会阻止导入。已有配置和原始 Markdown 文件保持原样。打开历史版本会生成草稿，手动保存才会更改原文件。
 4. 需要回退时，先处理未保存的编辑，在「偏好设置 → 切换配置…」里选择 `default`，或退出预览版并重新打开 Viva 2。切换配置不会撤销后来已写入磁盘的内容。请保留备份。
 

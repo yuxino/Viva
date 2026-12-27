@@ -5,13 +5,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/yuxino/Viva/next/internal/migrate"
 )
 
 // A backup supplies a hint only. Never probe a different network share from
 // the path in an untrusted settings file or use it instead of the user's pick.
-func matchesWorkspace(chosen, recorded string) bool {
+func matchesWorkspace(chosen string, plan *migrate.Plan) bool {
+	recorded := plan.Summary.Workspace
 	if recorded == "" {
-		return true
+		return plan.Summary.Versions == 0 || plan.HasHistoryFor(chosen)
 	}
 	if runtime.GOOS == "windows" {
 		chosen = ordinaryWindowsPath(chosen)
