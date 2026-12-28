@@ -339,9 +339,21 @@ func (a *session) showReview(r *review) {
 			left = a.t("Earlier   /   Current", "历史版本   /   当前版本")
 			confirm = a.t("Restore as draft", "恢复为草稿")
 		}
+		if r.input != nil {
+			left = a.t("Before input   /   Current", "输入前   /   当前草稿")
+		}
 		ui.Text(left).Style(s.FontWeight(s.Semibold))
 		space()
 		ui.Button(a.t("Back", "返回")).Style(quiet).OnClick(func() { a.comparison.Set(nil) })
+		if r.input != nil {
+			ui.Button(a.t("Keep current draft", "保留当前草稿")).Style(quiet).OnClick(func() {
+				if a.comparison.Peek() == r && r.tab == a.current() && r.tab.input == r.input {
+					r.tab.input = r.input.earlier
+					a.comparison.Set(nil)
+					a.bump()
+				}
+			})
+		}
 		ui.Button(confirm).Style(quiet, on).OnClick(func() { a.applyReview(r) })
 	})
 	draft := r.tab.draft()

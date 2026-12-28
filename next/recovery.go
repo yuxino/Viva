@@ -132,6 +132,9 @@ func (a *session) quitNext() {
 		}
 	}
 	for _, t := range a.tabs {
+		if a.reviewInput(t) {
+			return
+		}
 		if !t.dirty() {
 			continue
 		}

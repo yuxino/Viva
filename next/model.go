@@ -24,6 +24,7 @@ import (
 const previewName = "Viva Preview"
 
 type tab struct {
+	input                          *inputDraft
 	doc                            library.Document
 	st                             *editor.State
 	editorView                     ui.Element
@@ -43,6 +44,7 @@ type prefs struct {
 	Width, Ratio                float64
 }
 type review struct {
+	input    *inputDraft
 	tab      *tab
 	other    library.Document
 	historic bool
@@ -54,6 +56,7 @@ type item struct {
 	Folder              bool
 }
 type session struct {
+	postToView                                  func(func())
 	naming                                      *ui.Signal[*naming]
 	pendingCopy                                 *naming
 	profilesOpen, settings                      *ui.Signal[bool]
@@ -97,6 +100,10 @@ func (a *session) t(en, zh string) string {
 func (a *session) bump() { a.changed.Update(func(n int) int { return n + 1 }) }
 func (a *session) post(f func()) {
 	if a.win == nil {
+		if a.postToView != nil {
+			a.postToView(f)
+			return
+		}
 		f()
 		return
 	}
@@ -137,7 +144,7 @@ func (a *session) byPath(p string) *tab {
 	return nil
 }
 func (t *tab) dirty() bool {
-	return t.missing || t.pending != nil || t.modified() || t.st.Composing() || t.saving
+	return t.input != nil || t.missing || t.pending != nil || t.modified() || t.st.Composing() || t.saving
 }
 func (a *session) unsafe() bool {
 	if a.busy || a.importing || a.pendingCopy != nil {
@@ -398,6 +405,7 @@ func (a *session) showDocument(d library.Document, line int) {
 		a.deferred = slices.DeleteFunc(a.deferred, func(p string) bool { return p == d.Path })
 		t = &tab{bufferEndings: b.MixedLineEndings(), location: ui.NewSignal(d.Path), doc: d, st: &editor.State{Buffer: b, Label: d.Path, SoftWrap: true, NoStickyScroll: true, NoScrollPastEnd: true, NoActiveLine: true, NoAutoClose: true, NoIndentGuides: true, NoFolding: true}}
 		b.OnEdit(t.breaks.record)
+		b.OnEdit(t.afterInputEdit)
 		// Let the window handle Outline and History. The editor defaults would
 		// select every matching word or move input into Find and Replace.
 		t.st.Bindings = []editor.Binding{
@@ -451,6 +459,9 @@ func (a *session) closeTab(t *tab) {
 	}
 	if n := a.pendingCopy; n != nil && n.tab == t {
 		a.copyBlocked()
+		return
+	}
+	if a.reviewInput(t) {
 		return
 	}
 	if t.modified() || t.missing || t.pending != nil {
@@ -516,6 +527,9 @@ func (a *session) remove(t *tab) {
 }
 func (a *session) save(t *tab, done func()) {
 	if t == nil || t.saving || t.st.Composing() || a.busy {
+		return
+	}
+	if a.reviewInput(t) {
 		return
 	}
 	if t.pending != nil {
@@ -773,7 +787,7 @@ func (a *session) reconcile(t *tab, d library.Document) {
 			return
 		}
 	}
-	if wasMissing || t.pending != nil || t.modified() {
+	if t.input != nil || wasMissing || t.pending != nil || t.modified() {
 		if d.Text == t.st.Buffer.String() && (t.formatDraft == nil || t.draft().SameFormat(d)) {
 			t.formatDraft = nil
 			t.st.Buffer.EndGroup()
@@ -823,11 +837,14 @@ func (a *session) reload(t *tab, d library.Document) {
 	a.bump()
 }
 func (a *session) compare(t *tab, d library.Document, historic bool) {
+	a.compareWithInput(t, d, historic, nil)
+}
+func (a *session) compareWithInput(t *tab, d library.Document, historic bool, input *inputDraft) {
 	if !a.touch(t) || t != a.current() || t.st.Composing() {
 		return
 	}
 	v := &editor.DiffState{Font: editor.Font{Size: 15}, LineHeight: 1.62, Theme: reviewTheme(), Indicators: editor.DiffClassic, ExpandUnchanged: t.st.Buffer.LineCount() < 80, Old: editor.NewBuffer(d.Text), New: t.st.Buffer, Wrap: true, Layout: editor.DiffSplit, Inline: editor.DiffInlineWord}
-	a.comparison.Set(&review{tab: t, other: d, historic: historic, view: v})
+	a.comparison.Set(&review{tab: t, other: d, historic: historic, view: v, input: input})
 }
 func (a *session) reviewDisk(t *tab) {
 	if t != nil && t.pending != nil {
@@ -903,10 +920,14 @@ func (a *session) applyReview(r *review) {
 	}
 	t := r.tab
 	if r.historic {
-		if t.saving || t.st.Composing() {
+		if t.saving || t.st.Composing() || (r.input != nil && t.input != r.input) {
 			return
 		}
 		t.restoreSnapshot(r.other)
+		if r.input != nil {
+			t.st.SetSelections(r.input.selections...)
+			t.input = r.input.earlier
+		}
 		a.bump()
 		a.comparison.Set(nil)
 		a.say(a.t("Restored as a draft. Save when ready.", "已恢复为草稿，确认后保存。"))

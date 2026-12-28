@@ -184,7 +184,7 @@ func (a *session) write(t *tab, live bool) {
 		st.SetReplacements(nil)
 		st.SetLineStyles(nil)
 	}
-	editor.View(st).Style(fill).Ref(&t.editorView).Focus()
+	editor.View(st).ObserveInput(t.observeReplacement).Style(fill).Ref(&t.editorView).Focus()
 }
 func reviewTheme() *editor.Theme {
 	return &editor.Theme{Background: paper, Text: ink, Added: s.LightDark(s.Hex("#435995"), s.Hex("#aec7ff")), Deleted: s.LightDark(s.Hex("#985116"), s.Hex("#ffd76a")), Modified: accent}
@@ -409,6 +409,9 @@ func (a *session) status(t *tab) {
 			}
 			if t.pending != nil {
 				return a.t("Needs review", "待审阅")
+			}
+			if t.input != nil && !t.st.Composing() {
+				return a.t("Review selection before saving", "保存前请核对选区")
 			}
 			if t.modified() {
 				return a.t("Unsaved", "未保存")
