@@ -184,7 +184,7 @@ func (a *session) write(t *tab, live bool) {
 		st.SetReplacements(nil)
 		st.SetLineStyles(nil)
 	}
-	editor.View(st).Style(fill).Focus()
+	editor.View(st).Style(fill).Ref(&t.editorView).Focus()
 }
 func reviewTheme() *editor.Theme {
 	return &editor.Theme{Background: paper, Text: ink, Added: s.LightDark(s.Hex("#435995"), s.Hex("#aec7ff")), Deleted: s.LightDark(s.Hex("#985116"), s.Hex("#ffd76a")), Modified: accent}
@@ -377,8 +377,15 @@ func (a *session) status(t *tab) {
 			})
 		})
 		ui.Show(func() bool { a.changed.Get(); return t.formatDraft != nil }, func() {
-			ui.Button(a.t("Revert file format", "撤销格式更改")).Style(quiet, s.TextColor(accent)).OnClick(func() {
+			// A pointer press must not end composition before the guard runs.
+			revert := ui.Button(a.t("Revert file format", "撤销格式更改")).KeepFocus().Style(quiet, s.TextColor(accent))
+			revert.OnClick(func() {
 				if !t.saving && !t.st.Composing() {
+					// Keyboard activation removes the focused button. Return to
+					// this tab's editor without moving its selection or viewport.
+					if revert.Focused() {
+						t.editorView.Focus(ui.FocusOptions{PreventScroll: true})
+					}
 					t.formatDraft = nil
 					a.comparison.Set(nil)
 					if t.pending != nil && t.pending.Text == t.doc.Text {

@@ -26,6 +26,7 @@ const previewName = "Viva Preview"
 type tab struct {
 	doc                            library.Document
 	st                             *editor.State
+	editorView                     ui.Element
 	pending, previous, formatDraft *library.Document
 	location                       *ui.Signal[string]
 	missing, saving                bool
