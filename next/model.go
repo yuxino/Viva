@@ -24,6 +24,9 @@ import (
 const previewName = "Viva Preview"
 
 type tab struct {
+	backups                        []inputCopy
+	backupFailed                   bool
+	committing                     *inputDraft
 	input                          *inputDraft
 	doc                            library.Document
 	st                             *editor.State
@@ -405,7 +408,12 @@ func (a *session) showDocument(d library.Document, line int) {
 		a.deferred = slices.DeleteFunc(a.deferred, func(p string) bool { return p == d.Path })
 		t = &tab{bufferEndings: b.MixedLineEndings(), location: ui.NewSignal(d.Path), doc: d, st: &editor.State{Buffer: b, Label: d.Path, SoftWrap: true, NoStickyScroll: true, NoScrollPastEnd: true, NoActiveLine: true, NoAutoClose: true, NoIndentGuides: true, NoFolding: true}}
 		b.OnEdit(t.breaks.record)
-		b.OnEdit(t.afterInputEdit)
+		b.OnEdit(func(old, next editor.Snapshot, changes []editor.Change) {
+			t.afterInputEdit(old, next, changes)
+			if t.committing != nil && next.Version() == b.Version() {
+				a.finishInput(t)
+			}
+		})
 		// Let the window handle Outline and History. The editor defaults would
 		// select every matching word or move input into Find and Replace.
 		t.st.Bindings = []editor.Binding{
@@ -513,6 +521,7 @@ func (a *session) remove(t *tab) {
 	if i < 0 {
 		return
 	}
+	a.forgetInput(t)
 	a.tabs = slices.Delete(a.tabs, i, i+1)
 	if a.current() == t {
 		var next *tab
@@ -528,6 +537,9 @@ func (a *session) remove(t *tab) {
 func (a *session) save(t *tab, done func()) {
 	if t == nil || t.saving || t.st.Composing() || a.busy {
 		return
+	}
+	if t.backupFailed {
+		a.checkpointInput(t, nil)
 	}
 	if a.reviewInput(t) {
 		return
@@ -581,6 +593,9 @@ func (a *session) save(t *tab, done func()) {
 			}
 			t.doc = saved
 			t.formatDraft = nil
+			if t.input == nil && !t.st.Composing() && t.st.Buffer.Version() == snapshot.Version() && !t.modified() {
+				a.forgetInput(t)
+			}
 			if t.modified() {
 				a.say(a.t("Earlier changes saved. New edits remain.", "之前的修改已保存，仍有新草稿。"))
 			} else {

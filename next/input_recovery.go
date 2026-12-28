@@ -8,16 +8,19 @@ import (
 	"github.com/yuxino/Viva/next/internal/library"
 )
 
-// Each unresolved selection owns its pre-input draft. Snapshots share
+// Each unresolved composition owns its pre-input draft. Snapshots share
 // the editor's immutable text. A later selection cannot confirm an older one.
 type inputDraft struct {
 	earlier    *inputDraft
+	copyName   string
 	before     editor.Snapshot
 	format     library.Document
 	selections []editor.Selection
 	active     bool
 	restoredAt uint64
 	markedAt   uint64
+	preeditAt  uint64
+	clearing   bool
 	redo       editor.Snapshot
 	hasRedo    bool
 }
@@ -27,6 +30,11 @@ func (t *tab) observeReplacement(ev ui.InputEvent) {
 		return
 	}
 	if t.st.Composing() {
+		if d := t.input; d != nil {
+			// OnEdit sees Composing() already false for the final empty mark.
+			// Only this update belongs to the mark. A subsequent edit is separate.
+			d.clearing = ev.Kind == ui.InputCompose && ev.Text == ""
+		}
 		// An explicit replacement, including an empty one, commits only
 		// the selection that owns this composition.
 		if ev.Kind == ui.InputText && t.input != nil && t.input.active {
@@ -46,35 +54,32 @@ func (t *tab) observeReplacement(ev ui.InputEvent) {
 		t.input.active = false
 	}
 	sel := t.st.Selections()
-	for _, s := range sel {
-		if s.Anchor == s.Head {
-			continue
-		}
-		before, format := t.st.Buffer.Snapshot(), t.draft()
-		t.dropMatchingDrafts(before, format)
-		// Reuse mixed-ending templates. The editor snapshot owns the text.
-		if format.SameFormat(t.doc) {
-			format = t.doc
-		} else if d := t.input; d != nil && format.SameFormat(d.format) {
-			format = d.format
-		}
-		format.Text = ""
-		t.input = &inputDraft{earlier: t.input, before: before, format: format, selections: sel, active: true, markedAt: before.Version()}
-		return
+	before, format := t.st.Buffer.Snapshot(), t.draft()
+	prior := t.dropMatchingDrafts(before, format)
+	// Reuse mixed-ending templates. The editor snapshot owns the text.
+	if format.SameFormat(t.doc) {
+		format = t.doc
+	} else if d := t.input; d != nil && format.SameFormat(d.format) {
+		format = d.format
 	}
+	format.Text = ""
+	t.input = &inputDraft{earlier: t.input, copyName: prior, before: before, format: format, selections: sel, active: true, markedAt: before.Version()}
 }
 
 // Equality with one draft says nothing about the others. Repeatedly
 // selecting the same draft replaces its selection, without stacking copies.
-func (t *tab) dropMatchingDrafts(current editor.Snapshot, format library.Document) {
+func (t *tab) dropMatchingDrafts(current editor.Snapshot, format library.Document) string {
+	var prior string
 	for p := &t.input; *p != nil; {
 		d := *p
 		if d.matches(current, format) {
+			prior = d.copyName
 			*p = d.earlier
 			continue
 		}
 		p = &d.earlier
 	}
+	return prior
 }
 
 // Compare immutable text in pieces instead of materializing every draft.
@@ -100,6 +105,10 @@ func (t *tab) afterInputEdit(old, next editor.Snapshot, changes []editor.Change)
 	d := t.input
 	if d == nil {
 		return
+	}
+	if t.st.Composing() || d.clearing {
+		d.clearing = false
+		d.preeditAt = next.Version()
 	}
 	b := t.st.Buffer
 	canRedo := b.CanRedo()

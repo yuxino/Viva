@@ -184,7 +184,7 @@ func (a *session) write(t *tab, live bool) {
 		st.SetReplacements(nil)
 		st.SetLineStyles(nil)
 	}
-	editor.View(st).ObserveInput(t.observeReplacement).Style(fill).Ref(&t.editorView).Focus()
+	editor.View(st).ObserveInput(func(ev ui.InputEvent) { a.observeInput(t, ev) }).Style(fill).Ref(&t.editorView).Focus()
 }
 func reviewTheme() *editor.Theme {
 	return &editor.Theme{Background: paper, Text: ink, Added: s.LightDark(s.Hex("#435995"), s.Hex("#aec7ff")), Deleted: s.LightDark(s.Hex("#985116"), s.Hex("#ffd76a")), Modified: accent}
@@ -401,6 +401,9 @@ func (a *session) status(t *tab) {
 		ui.Text(func() string {
 			a.changed.Get()
 			t.st.Version()
+			if t.backupFailed {
+				return a.t("Backup failed · Save to retry", "备份失败 · 保存时重试")
+			}
 			if t.saving {
 				return a.t("Saving…", "保存中")
 			}
