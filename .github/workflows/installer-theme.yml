@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: installer-theme-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   theme:
     runs-on: windows-2025

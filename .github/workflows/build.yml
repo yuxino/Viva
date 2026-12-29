@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   desktop:
     name: ${{ matrix.os }}
@@ -28,6 +32,12 @@ jobs:
           install: false
 
       - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            tools/updater-verifier -> target
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -50,19 +60,17 @@ jobs:
       - name: Test native core
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Check native application
-        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
-
       - name: Lint native application
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
+      # Reuse the size-checked dist, keeping the Windows installer theme hook.
       - name: Build desktop binary
         if: matrix.os != 'windows-2025'
-        run: pnpm tauri build --no-bundle
+        run: pnpm tauri build --no-bundle --config '{"build":{"beforeBuildCommand":null}}'
 
       - name: Build Windows NSIS installer
         if: matrix.os == 'windows-2025'
-        run: pnpm tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: pnpm tauri build --bundles nsis --config '{"build":{"beforeBuildCommand":"node src-tauri/installer-theme/build.mjs"},"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Upload Windows NSIS installer
         if: matrix.os == 'windows-2025'
