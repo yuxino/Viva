@@ -75,22 +75,30 @@ function parseSession(value: unknown): VivaSession {
   };
 }
 
-export function loadSession(storage: Storage = localStorage): VivaSession {
+export function loadSession(storage?: Storage): VivaSession {
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = (storage ?? localStorage).getItem(STORAGE_KEY);
     return raw ? parseSession(JSON.parse(raw) as unknown) : emptySession;
   } catch {
     return emptySession;
   }
 }
 
+function persistSession(session: VivaSession, storage?: Storage): void {
+  try {
+    (storage ?? localStorage).setItem(STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Keep the in-memory session usable when storage is blocked or full.
+  }
+}
+
 export function saveSession(
   state: WorkspaceState,
   previous: VivaSession,
-  storage: Storage = localStorage,
+  storage?: Storage,
 ): VivaSession {
   const next = createSessionSnapshot(state, previous);
-  storage.setItem(STORAGE_KEY, JSON.stringify(next));
+  persistSession(next, storage);
   return next;
 }
 
@@ -124,10 +132,10 @@ export function createSessionSnapshot(
 
 export function clearLastWorkspace(
   session: VivaSession,
-  storage: Storage = localStorage,
+  storage?: Storage,
 ): VivaSession {
   const next = clearLastWorkspaceSnapshot(session);
-  storage.setItem(STORAGE_KEY, JSON.stringify(next));
+  persistSession(next, storage);
   return next;
 }
 
