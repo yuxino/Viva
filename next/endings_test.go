@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -98,8 +99,21 @@ func TestMappedHistoryAndConflict(t *testing.T) {
 					a.applyReview(a.comparison.Peek())
 					n := a.naming.Peek()
 					n.name.Set("copy.md")
+					// Run the save completion on the UI loop, then drain the disk
+					// check and rescan it starts before inspecting either tab.
+					tt := recoveryTester(a)
+					t.Cleanup(tt.Close)
 					a.named(n)
 					synctest.Wait()
+					tt.Frame()
+					synctest.Wait()
+					tt.Frame()
+					if current := a.current(); current == nil || current.doc.Path != "copy.md" || !slices.Contains(a.list, "copy.md") {
+						t.Fatal("copy was not opened and indexed")
+					}
+					if tab.pending != nil || tab.st.Buffer.String() != "外部\n" {
+						t.Fatal("source tab did not reload the external change")
+					}
 					requireBytes(t, filepath.Join(a.root, "copy.md"), inserted)
 					requireBytes(t, filepath.Join(a.root, d.Path), "外部\r\n")
 					return

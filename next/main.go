@@ -194,6 +194,9 @@ func (a *session) copyAs(t *tab) {
 	if t == nil || t.st.Composing() || t.saving {
 		return
 	}
+	if a.reviewInput(t) {
+		return
+	}
 	ext := path.Ext(t.doc.Path)
 	a.nameDialog("copy", strings.TrimSuffix(t.doc.Path, ext)+a.t(" copy", " 副本")+ext, t)
 }
@@ -307,7 +310,7 @@ func (a *session) named(n *naming) {
 				a.activate(t)
 				a.checkDisk(t)
 			default:
-				if t != nil && !t.st.Composing() && t.st.Buffer.Version() == n.snapshot.Version() && t.draft() == n.source {
+				if t != nil && t.input == nil && !t.st.Composing() && t.st.Buffer.Version() == n.snapshot.Version() && t.draft() == n.source {
 					if t.missing {
 						a.remove(t)
 					} else if t.pending != nil {
