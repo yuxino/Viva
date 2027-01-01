@@ -107,6 +107,8 @@ export function PreviewPane({
   );
   const scrollerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const sourceMapRef = useRef<SourceMappedElement[] | null>(null);
+  const hasContent = source.trim().length > 0;
   const imageReferencesRef = useRef(
     new WeakMap<HTMLElement, RenderedWorkspaceImageReference>(),
   );
@@ -280,12 +282,21 @@ export function PreviewPane({
     workspaceRoot,
   ]);
 
+  // Keep line identities until the article changes. Images can still shift its layout.
+  useLayoutEffect(() => {
+    sourceMapRef.current = null;
+  }, [hasContent, rendered.html]);
+
+  function mappedElements(article: HTMLElement) {
+    return (sourceMapRef.current ??= sourceMappedElements(article));
+  }
+
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     const article = articleRef.current;
     if (!scroller || !article || revealSourceLine == null) return;
     const target = closestSourceElement(
-      sourceMappedElements(article),
+      mappedElements(article),
       revealSourceLine,
     );
     if (!target) return;
@@ -353,18 +364,19 @@ export function PreviewPane({
   }
 
   function handleScroll(event: UIEvent<HTMLDivElement>): void {
-    if (suppressScrollRef.current) return;
+    if (suppressScrollRef.current || !onSourceLineChange) return;
     const article = articleRef.current;
     if (!article) return;
     const scrollerRect = event.currentTarget.getBoundingClientRect();
     const threshold = scrollerRect.top + 12;
-    const elements = sourceMappedElements(article);
-    const current =
-      [...elements]
-        .reverse()
-        .find(({ element }) => element.getBoundingClientRect().top <= threshold) ??
-      elements[0];
-    if (current) onSourceLineChange?.(current.sourceLine);
+    const elements = mappedElements(article);
+    for (let i = elements.length - 1; i >= 0; i -= 1) {
+      const item = elements[i];
+      if (item && (i === 0 || item.element.getBoundingClientRect().top <= threshold)) {
+        onSourceLineChange(item.sourceLine);
+        return;
+      }
+    }
   }
 
   return (
@@ -411,7 +423,7 @@ export function PreviewPane({
             )}
           </div>
         ) : null}
-        {source.trim() ? (
+        {hasContent ? (
           <article
             className="preview-pane__document markdown-body"
             dangerouslySetInnerHTML={renderedMarkup}
