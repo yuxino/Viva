@@ -49,6 +49,7 @@ export function useCloseProtection(
           await setHasUnsavedChanges(hasUnsavedChanges);
           return;
         } catch (error) {
+          if (disposed) return;
           attempt += 1;
           if (attempt === quickRetryDelays.length) {
             onCloseErrorRef.current?.(

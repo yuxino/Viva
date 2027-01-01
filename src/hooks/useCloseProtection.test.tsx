@@ -128,4 +128,39 @@ describe("useCloseProtection", () => {
     expect(closeMocks.setHasUnsavedChanges).toHaveBeenLastCalledWith(true);
     hook.unmount();
   });
+
+  it.each(["saved", "unmounted", "active"])(
+    "reports a late fourth failure only for the active dirty state (%s)",
+    async (state) => {
+      vi.useFakeTimers();
+      let rejectFourth!: (error: Error) => void;
+      const fourth = new Promise<void>((_, reject) => { rejectFourth = reject; });
+      const report = vi.fn();
+      closeMocks.setHasUnsavedChanges
+        .mockRejectedValueOnce(new Error("busy"))
+        .mockRejectedValueOnce(new Error("busy"))
+        .mockRejectedValueOnce(new Error("busy"))
+        .mockReturnValueOnce(fourth);
+      const hook = renderHook(
+        ({ dirty }) => useCloseProtection(dirty, report),
+        { initialProps: { dirty: true } },
+      );
+      await act(async () => {
+        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(850);
+      });
+      expect(closeMocks.setHasUnsavedChanges).toHaveBeenCalledTimes(4);
+      if (state === "unmounted") hook.unmount();
+      if (state === "saved") {
+        hook.rerender({ dirty: false });
+        expect(closeMocks.setHasUnsavedChanges).toHaveBeenLastCalledWith(false);
+      }
+      await act(async () => {
+        rejectFourth(new Error("late bridge failure"));
+        await Promise.resolve();
+      });
+      expect(report).toHaveBeenCalledTimes(state === "active" ? 1 : 0);
+      if (state !== "unmounted") hook.unmount();
+    },
+  );
 });
